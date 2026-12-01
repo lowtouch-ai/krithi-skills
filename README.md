@@ -556,7 +556,7 @@ Validation evidence in `~/.krithi/validate-pr-artifacts/`, clones and worktrees 
 
 ## status-bar
 
-Installs a permanent status line, in this order: repo (project folder) name, branch, PR number (or `no-pr`), model, context as `ctx 42K (42%)`. The percent is of a 100k token budget and is not capped, so 150K shows `150%`. In Codex it uses the experimental **Custom status line**: the installer enables `tui_extensions_statusline` in `~/.codex/config.toml` and registers a small local MCP provider (`codex mcp add status-bar -- ...`) that Codex polls for the footer; you then pick it once in `/statusline`. `--mode builtin` instead sets Codex's built-in `tui.status_line` items (context is then a percent of the model's own window). In Claude Code (`--host claude`) it sets `statusLine` in `~/.claude/settings.json` to a small script with the same output. It backs up the config file first and changes only the status-line keys; `--uninstall` removes them. It needs Python 3; the PR number needs the `gh` CLI. Details: [`SKILL.md`](skills/status-bar/SKILL.md).
+Installs a permanent status line, in this order: repo (project folder) name, branch, PR number (or `no-pr`), model, context as `ctx 42K (42%)`. The percent is of a 100k token budget and is not capped, so 150K shows `150%`. In Codex it uses the experimental **Custom status line**: the installer enables `tui_extensions_statusline` in `~/.codex/config.toml` and registers a small local MCP provider (`codex mcp add status-bar -- ...`) that Codex polls for the footer; you then restart Codex and pick it once in the UI: `/statusline` → **Choose a status line provider** → **Status bar** (required, one time). `--mode builtin` instead sets Codex's built-in `tui.status_line` items (context is then a percent of the model's own window). In Claude Code (`--host claude`) it sets `statusLine` in `~/.claude/settings.json` to a small script with the same output. It backs up the config file first and changes only the status-line keys; `--uninstall` removes them. It needs Python 3; the PR number needs the `gh` CLI. Details: [`SKILL.md`](skills/status-bar/SKILL.md).
 
 ### Install
 
@@ -572,7 +572,7 @@ Restart Codex, open it in a repository and run:
 $status-bar
 ```
 
-Restart Codex again, then run `/statusline`, choose **Choose a status line provider** and select **Status bar**. In Claude Code, copy the folder to `~/.claude/skills/status-bar` and ask it to set up the status bar.
+Restart Codex, then open `/statusline` → **Choose a status line provider** → **Status bar**. The skill requires this one-time selection in the Codex UI; it cannot be done by the installer. In Claude Code, copy the folder to `~/.claude/skills/status-bar` and ask it to set up the status bar.
 
 ## Uninstalling from inside Codex
 
