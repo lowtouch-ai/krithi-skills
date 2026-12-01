@@ -574,6 +574,17 @@ $status-bar
 
 Restart Codex, then open `/statusline` → **Choose a status line provider** → **Status bar**. The skill requires this one-time selection in the Codex UI; it cannot be done by the installer. In Claude Code, copy the folder to `~/.claude/skills/status-bar` and ask it to set up the status bar.
 
+### Uninstall
+
+Run the installer's uninstall first, in the same environment Codex runs in. It restores the status line by removing the `tui_extensions_statusline` setting (or the built-in `status_line` in `--mode builtin`) from `~/.codex/config.toml` and runs `codex mcp remove status-bar`. Then delete the skill folder:
+
+```
+python3 ~/.codex/skills/status-bar/scripts/install.py --uninstall
+rm -rf ~/.codex/skills/status-bar
+```
+
+Deleting the folder alone leaves the `status-bar` MCP server registered with a script that no longer exists. In Claude Code, run `install.py --host claude --uninstall` before deleting `~/.claude/skills/status-bar`. The installer keeps a `.bak` copy of each config file it edits.
+
 ## Uninstalling from inside Codex
 
 `$skill-installer` can only list and install skills; it has no uninstall command. You can still ask Codex to do the removal in plain language:
