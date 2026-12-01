@@ -13,15 +13,15 @@ Shows, in the footer of every session, in this order: **repo · branch · PR num
 
 ## Codex
 
-Codex has no plain script hook, but it has an experimental **Custom status line**: a small local MCP server that Codex polls for the footer. `scripts/codex_provider.py` is that server. It shows `repo · branch · #PR or no-pr · model · ctx 42K (42%)`, where the percent is tokens ÷ 100,000 and is **not capped** (150K shows `150%`; green, yellow from 80%, red from 100%). The repo is the project folder name. The PR number is looked up in the background and appears a few seconds after the first render.
+Codex has no plain script hook, but it has an experimental **Custom status line**: a small local MCP server that Codex polls for the footer. `scripts/codex_provider.py` is that server. It shows `repo · branch · #PR or no-pr · model · ctx 84K (42%)`, where the percent is tokens ÷ 200,000 and is **not capped** (300K shows `300%`; green, yellow from 80%, red from 100%). The repo is the project folder name. The PR number is looked up in the background and appears a few seconds after the first render.
 
 1. Run `python3 <skill-dir>/scripts/install.py` (`python` on Windows) in the same environment Codex runs in. It backs up `~/.codex/config.toml` (or `$CODEX_HOME/config.toml`) to `.bak`, sets `tui_extensions_statusline = true` under `[features]`, and runs `codex mcp add status-bar -- python3 -u <skill-dir>/scripts/codex_provider.py`. If `codex` is not on PATH it prints that command for the developer to run.
 2. Tell the developer to restart Codex, then open `/statusline`, choose **Choose a status line provider** and select **Status bar**. This one-time pick is done in the Codex UI and cannot be scripted. If the provider is missing, enable **Custom status line** in `/experimental` and restart.
 3. If the footer shows an error, re-select the provider in `/statusline` (an error or a timeout stops polling).
 4. Remove with `python3 <skill-dir>/scripts/install.py --uninstall`.
 
-Fallback without the experiment: `--mode builtin` sets `tui.status_line = ["project-name", "git-branch", "pull-request-number", "model", "context-used"]`. Context is then a percent of the model's own window, not of 100k.
+Fallback without the experiment: `--mode builtin` sets `tui.status_line = ["project-name", "git-branch", "pull-request-number", "model", "context-used"]`. Context is then a percent of the model's own window, not of 200k.
 
 ## Claude Code
 
-`python3 <skill-dir>/scripts/install.py --host claude` sets `statusLine` in `~/.claude/settings.json` to `scripts/statusbar.py`, which prints `owner/repo · branch · #123 or no-pr · Model · ctx 42K (42%)` (percent of a 100k budget, uncapped). Restart the session afterwards. Remove with `--host claude --uninstall`. Use `--host both` for both. Do not edit any other settings key.
+`python3 <skill-dir>/scripts/install.py --host claude` sets `statusLine` in `~/.claude/settings.json` to `scripts/statusbar.py`, which prints `owner/repo · branch · #123 or no-pr · Model · ctx 84K (42%)` (percent of a 200k budget, uncapped). Restart the session afterwards. Remove with `--host claude --uninstall`. Use `--host both` for both. Do not edit any other settings key.

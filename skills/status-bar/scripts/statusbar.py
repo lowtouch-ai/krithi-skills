@@ -7,7 +7,7 @@ Python 3.8+, git; `gh` is optional (PR number).
 """
 import json, os, subprocess, sys, tempfile, time
 
-BUDGET = 100_000          # context percentage is relative to this, uncapped
+BUDGET = 200_000          # context percentage is relative to this, uncapped
 PR_TTL = 60               # seconds to cache the PR lookup per repo+branch
 
 C = lambda n, s: f"\x1b[{n}m{s}\x1b[0m"
@@ -91,7 +91,7 @@ def render(data):
     pr = pr_number(cwd, repo, branch)
     model = (data.get("model") or {}).get("display_name") or "unknown-model"
     toks = context_tokens(data)
-    pct = round(toks * 100 / BUDGET)                      # 150k -> 150%
+    pct = round(toks * 100 / BUDGET)                      # 300k -> 300%
     col = 31 if pct >= 100 else 33 if pct >= 80 else 32   # red / yellow / green
     parts = [
         C("1;34", repo),
