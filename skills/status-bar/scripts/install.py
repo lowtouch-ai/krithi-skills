@@ -7,7 +7,7 @@ Usage: install.py [--host codex|claude|both] [--mode provider|builtin]
 codex, --mode provider (default): enables the experimental "Custom status line"
         feature in ~/.codex/config.toml and registers scripts/codex_provider.py
         as an MCP server named `status-bar`, giving
-        repo · branch · PR · model · ctx 42K (42%)   (percent of 100k, uncapped).
+        repo · branch · PR · model · ctx 84K (42%)   (percent of 200k, uncapped).
         Afterwards, pick it once in Codex: /statusline -> Choose a status line provider.
 codex, --mode builtin: only sets tui.status_line to Codex's built-in items
         (context is then a percent of the model's own window).
