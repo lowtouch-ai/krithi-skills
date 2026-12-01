@@ -32,6 +32,7 @@ The skills in this repository are reusable building blocks for that kind of work
 | [`prepare-pr`](#prepare-pr) | Takes finished, tested work to a pull request: reviews the change (bugs, security, quality, performance, requirements) and fixes what you approve, runs the tests, updates only the docs the change affects, checks the branch name fits the work, commits only in-scope files with a detailed message, then asks before pushing and opening the PR. |
 | [`review-pr`](#review-pr) | Reviews a pull request (a workshop participant's or one Krithi generated) against its requirements and the Krithi development process: validated findings with severity, file and line and a fix; a process compliance table for the eight workflow steps; a five-factor weighted scorecard and a recommendation. Fully automated from just the PR link: the reviewer needs no context and is never asked anything; requirements are inferred when not linked, the build and tests run in a sandbox, and an automatic quality gate checks the review before the review is posted (only when you say `post`) as one GitHub review: each finding as a comment on its code line, with the report summary on top. |
 | [`validate-pr`](#validate-pr) | Validates a pull request by testing it: works out the requirements, writes a test plan and Playwright tests into the repository (committed to the PR only after you approve the exact diff), builds and launches the app from the PR's exact commit for any stack, runs the tests, and saves screenshots, traces, console errors and app logs outside the repository per owner/repo/PR/run. Triages each failure as an application defect, a test problem or an environment issue, and computes Passed, Failed, Blocked or Needs Manual Verification. Supports reviewer challenges, extra scenarios, reruns and retests after fixes. |
+| [`status-bar`](#status-bar) | Installs a permanent status line showing repo (folder) name, branch, PR number, model and context usage. In Codex it sets the built-in `tui.status_line` items; in Claude Code it installs a small command-driven status line. |
 
 In Codex, install a skill with the command in its section, then restart Codex. Skills are installed as folders under `~/.codex/skills/` (or `$CODEX_HOME/skills/` if you set `CODEX_HOME`).
 
@@ -552,6 +553,26 @@ rm -rf ~/.codex/skills/validate-pr
 ```
 
 Validation evidence in `~/.krithi/validate-pr-artifacts/`, clones and worktrees in `~/.krithi/validate-pr/`, and test plans and tests committed to PRs are not removed with the skill.
+
+## status-bar
+
+Installs a permanent status line, in this order: repo (project folder) name, branch, PR number, model, context. In Codex it sets `tui.status_line` in `~/.codex/config.toml` to the built-in items `project-name`, `git-branch`, `pull-request-number`, `model` and `context-used`; `project-name` is the project root's folder name, not `owner/repo`, and `context-used` is a percent of the model's context window. In Claude Code (`--host claude`) it sets `statusLine` in `~/.claude/settings.json` to a small script that prints `owner/repo · branch · #PR or no-pr · model · ctx 42K (42%)`, where the percent is of a 100k budget and goes above 100% past it. It backs up the config file first and changes only the status-line key; `--uninstall` removes it. It needs Python 3; the PR number needs the `gh` CLI. Details: [`SKILL.md`](skills/status-bar/SKILL.md).
+
+### Install
+
+```
+$skill-installer install https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/status-bar
+```
+
+### Test
+
+Restart Codex, open it in a repository and run:
+
+```
+$status-bar
+```
+
+Then restart Codex again; the footer shows the status line. Run `/statusline` to see or edit the items. In Claude Code, copy the folder to `~/.claude/skills/status-bar` and ask it to set up the status bar.
 
 ## Uninstalling from inside Codex
 
