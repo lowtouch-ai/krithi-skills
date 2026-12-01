@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """Codex status-line provider (MCP over stdio) for the status-bar skill.
 
-Footer: repo · branch · #PR or no-pr · model · ctx 42K (42%)
-The context percent is tokens / 100,000 and is NOT capped (150K -> 150%).
+Footer: repo · branch · #PR or no-pr · model · ctx 84K (42%)
+The context percent is tokens / 200,000 and is NOT capped (300K -> 150%).
 Codex gives each read 1 second, so git calls have short timeouts and the PR
 number is looked up in a background thread and cached.
 """
 import json, os, subprocess, sys, threading, time
 
 URI = "ui://status-bar/footer"
-BUDGET = 100_000
+BUDGET = 200_000
 PR_TTL = 60
 TOOL = {
     "name": "statusline",
     "title": "Status bar (repo, branch, PR, model, context)",
-    "description": "Repo, branch, PR number, model and context usage against a 100k budget.",
+    "description": "Repo, branch, PR number, model and context usage against a 200k budget.",
     "inputSchema": {"type": "object", "properties": {}},
     "_meta": {"openai/ui": {"entrypoints": [{"type": "statusline", "resourceUri": URI}]}},
 }
