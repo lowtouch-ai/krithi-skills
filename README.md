@@ -32,6 +32,7 @@ The skills in this repository are reusable building blocks for that kind of work
 | [`prepare-pr`](#prepare-pr) | Takes finished, tested work to a pull request: reviews the change (bugs, security, quality, performance, requirements) and fixes what you approve, runs the tests, updates only the docs the change affects, checks the branch name fits the work, commits only in-scope files with a detailed message, then asks before pushing and opening the PR. |
 | [`review-pr`](#review-pr) | Reviews a pull request (a workshop participant's or one Krithi generated) against its requirements and the Krithi development process: validated findings with severity, file and line and a fix; a process compliance table for the eight workflow steps; a five-factor weighted scorecard and a recommendation. Fully automated from just the PR link: the reviewer needs no context and is never asked anything; requirements are inferred when not linked, the build and tests run in a sandbox, and an automatic quality gate checks the review before the review is posted (only when you say `post`) as one GitHub review: each finding as a comment on its code line, with the report summary on top. |
 | [`validate-pr`](#validate-pr) | Validates a pull request by testing it: works out the requirements, writes a test plan and Playwright tests into the repository (committed to the PR only after you approve the exact diff), builds and launches the app from the PR's exact commit for any stack, runs the tests, and saves screenshots, traces, console errors and app logs outside the repository per owner/repo/PR/run. Triages each failure as an application defect, a test problem or an environment issue, and computes Passed, Failed, Blocked or Needs Manual Verification. Supports reviewer challenges, extra scenarios, reruns and retests after fixes. |
+| [`status-bar`](#status-bar) | Installs a permanent status line showing repo (folder) name, branch, PR number, model and context as tokens and a percent of a 100k budget (uncapped). In Codex it registers a small custom status-line provider; in Claude Code it installs a command-driven status line. |
 
 In Codex, install a skill with the command in its section, then restart Codex. Skills are installed as folders under `~/.codex/skills/` (or `$CODEX_HOME/skills/` if you set `CODEX_HOME`).
 
@@ -552,6 +553,37 @@ rm -rf ~/.codex/skills/validate-pr
 ```
 
 Validation evidence in `~/.krithi/validate-pr-artifacts/`, clones and worktrees in `~/.krithi/validate-pr/`, and test plans and tests committed to PRs are not removed with the skill.
+
+## status-bar
+
+Installs a permanent status line, in this order: repo (project folder) name, branch, PR number (or `no-pr`), model, context as `ctx 42K (42%)`. The percent is of a 100k token budget and is not capped, so 150K shows `150%`. In Codex it uses the experimental **Custom status line**: the installer enables `tui_extensions_statusline` in `~/.codex/config.toml` and registers a small local MCP provider (`codex mcp add status-bar -- ...`) that Codex polls for the footer; you then restart Codex and pick it once in the UI: `/statusline` → **Choose a status line provider** → **Status bar** (required, one time). `--mode builtin` instead sets Codex's built-in `tui.status_line` items (context is then a percent of the model's own window). In Claude Code (`--host claude`) it sets `statusLine` in `~/.claude/settings.json` to a small script with the same output. It backs up the config file first and changes only the status-line keys; `--uninstall` removes them. It needs Python 3; the PR number needs the `gh` CLI. Details: [`SKILL.md`](skills/status-bar/SKILL.md).
+
+### Install
+
+```
+$skill-installer install https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/status-bar
+```
+
+### Test
+
+Restart Codex, open it in a repository and run:
+
+```
+$status-bar
+```
+
+Restart Codex, then open `/statusline` → **Choose a status line provider** → **Status bar**. The skill requires this one-time selection in the Codex UI; it cannot be done by the installer. In Claude Code, copy the folder to `~/.claude/skills/status-bar` and ask it to set up the status bar.
+
+### Uninstall
+
+Run the installer's uninstall first, in the same environment Codex runs in. It restores the status line by removing the `tui_extensions_statusline` setting (or the built-in `status_line` in `--mode builtin`) from `~/.codex/config.toml` and runs `codex mcp remove status-bar`. Then delete the skill folder:
+
+```
+python3 ~/.codex/skills/status-bar/scripts/install.py --uninstall
+rm -rf ~/.codex/skills/status-bar
+```
+
+Deleting the folder alone leaves the `status-bar` MCP server registered with a script that no longer exists. In Claude Code, run `install.py --host claude --uninstall` before deleting `~/.claude/skills/status-bar`. The installer keeps a `.bak` copy of each config file it edits.
 
 ## Uninstalling from inside Codex
 
