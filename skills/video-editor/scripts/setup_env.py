@@ -5,8 +5,9 @@ Usage: setup_env.py [--dry-run] [--no-shorts]
 
 Creates <KRITHI_HOME or ~/.krithi>/video/venv (outside any repository) and installs
 requirements.txt into it. --no-shorts skips OpenCV (long-form only). Safe to re-run.
-ffmpeg is NOT installed here: it is a system program. check_env.py prints the right command for
-this OS; the agent shows it to the user to run or approve.
+ffmpeg and Node.js are NOT installed here: they are system programs. check_env.py's install_plan gives the right
+command for this OS; the agent runs it after the user agrees, or shows it for the user to run when it needs an
+administrator password.
 Prints JSON; exit 0 on success.
 """
 import argparse

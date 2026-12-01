@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Check that this machine can run the video-editor skill, and say exactly what to fix.
 
-Usage: check_env.py [--need long|shorts|all]   (default: all)
+Usage: check_env.py [--need long|shorts|all] [--motion]   (default: all)
 
 Reports ffmpeg/ffprobe, the libass `subtitles` filter (burned-in captions) and libx264/aac encoders,
 a transcriber (faster-whisper, whisper.cpp or the openai-whisper CLI), face tracking (OpenCV) for
-9:16 reframing, the bundled brand fonts, and a hardware hint. Read-only; installs nothing.
-Prints JSON; exit 0 when everything needed for --need is present, 1 otherwise.
+9:16 reframing, the bundled brand fonts, and a hardware hint. With --motion the graphics layer (Node.js 22+ and
+HyperFrames) is required too, as the explainer style needs it. Read-only; installs nothing.
+Prints JSON, including `install_plan`: one ordered list of what is missing, with the command for each, so the agent can
+show the user a single list, ask once, and on a yes run it. Exit 0 when everything needed is present, 1 otherwise.
 """
 import argparse
 import importlib.util
@@ -88,9 +90,48 @@ def install_hint(what):
     return ""
 
 
+def node_hint():
+    system = platform.system()
+    if system == "Darwin":
+        return "brew install node"
+    if system == "Windows":
+        return "winget install OpenJS.NodeJS.LTS"
+    return None  # on Linux a distro's package is often older than 22, so there is no one command to run for the user
+
+
+def install_plan(checks, need, motion):
+    """The steps that would make every blocking check pass, in the order to run them.
+
+    Each step: item, why, size, command, and `who`: "skill" (the agent runs it after the user agrees) or "user" (no safe
+    one-line command exists for this system: show the instruction). `may_need_admin` is true when the command can ask for an
+    administrator password, which the agent cannot type: then show the command and let the user run it, and carry on after."""
+    py = "python" if platform.system() == "Windows" else "python3"
+    scripts = Path(__file__).resolve().parent
+    bad = {c["name"] for c in checks if c["required"] and not c["ok"]}
+    plan = []
+    if bad & {"ffmpeg", "ffprobe", "libass (subtitles filter)", "libx264", "aac"}:
+        plan.append({"item": "ffmpeg (with libass and libx264)", "why": "cuts, captions and every render", "size": "about 100 MB",
+                     "command": install_hint("ffmpeg").split("   (")[0], "who": "skill", "may_need_admin": platform.system() != "Darwin"})
+    if "Node.js 22 or newer" in bad:
+        cmd = node_hint()
+        plan.append({"item": "Node.js 22 or newer", "why": "runs HyperFrames, the graphics layer", "size": "about 100 MB",
+                     "command": cmd or "install Node.js 22 or newer from https://nodejs.org (a Linux distro package is often older)",
+                     "who": "skill" if cmd else "user", "may_need_admin": platform.system() == "Windows"})
+    if bad & {"transcriber", "OpenCV (face tracking)"}:
+        flag = " --no-shorts" if need == "long" else ""
+        plan.append({"item": "Python packages (speech recognition" + ("" if need == "long" else ", face tracking") + ")",
+                     "why": "transcription" + ("" if need == "long" else " and keeping the speaker in frame"), "size": "about 1 GB, plus a 0.5 GB speech model on first use",
+                     "command": f"{py} {scripts / 'setup_env.py'}{flag}", "who": "skill"})
+    if "motion graphics" in bad:
+        plan.append({"item": "HyperFrames graphics layer", "why": "animated scenes and cards", "size": "about 300 MB",
+                     "command": f"{py} {scripts / 'render_motion.py'} --setup", "who": "skill", "needs": "Node.js 22 or newer"})
+    return plan
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--need", choices=["long", "shorts", "all"], default="all")
+    ap.add_argument("--motion", action="store_true", help="the graphics layer is needed too (the explainer style, or motion cards)")
     a = ap.parse_args()
 
     checks = []
@@ -120,10 +161,14 @@ def main():
     add("OpenCV (face tracking)", cv, "9:16 reframing" if cv else "needed for 9:16 reframing (OpenCV 4 with its face model; OpenCV 5 does not work)",
         install_hint("opencv"), required=a.need in ("shorts", "all"))
 
-    from render_motion import status as motion_status  # optional layer: never blocks
+    from render_motion import node_major, status as motion_status  # optional layer: blocks only with --motion
     ms = motion_status()
-    add("motion graphics (optional)", ms["ready"], ms["detail"] if ms["ready"] else "not installed: built-in ffmpeg cards are used",
-        ms["fix"], required=False)
+    nm = node_major()
+    add("Node.js 22 or newer", nm is not None and nm >= 22, f"Node.js {nm}" if nm else "not found",
+        node_hint() or "install Node.js 22 or newer from nodejs.org", required=a.motion)
+    add("motion graphics" if a.motion else "motion graphics (optional)", ms["ready"],
+        ms["detail"] if ms["ready"] else ("not installed" if a.motion else "not installed: built-in ffmpeg cards are used"),
+        ms["fix"], required=a.motion)
 
     fonts = SKILL_DIR / "assets" / "brand" / "fonts"
     missing = [f for f in ("Poppins-Regular.ttf", "Poppins-Bold.ttf") if not (fonts / f).is_file()]
@@ -138,7 +183,8 @@ def main():
     if not hw["gpu"]:
         note = "No NVIDIA GPU found: transcription runs on CPU. Use the 'small' model for speed or 'large-v3' for quality."
     print(json.dumps({"ok": not blocking, "need": a.need, "checks": checks, "hardware": hw, "note": note,
-                      "fix_first": [c["fix"] for c in blocking]}, indent=2))
+                      "fix_first": [c["fix"] for c in blocking],
+                      "install_plan": install_plan(checks, a.need, a.motion)}, indent=2))
     return 0 if not blocking else 1
 
 

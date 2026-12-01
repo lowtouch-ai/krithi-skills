@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Smoke test for video-editor scripts that need no ffmpeg. Run: python3 tests/video-editor/test_video_editor.py"""
-import json, subprocess, sys, tempfile
+import json, os, subprocess, sys, tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
@@ -881,6 +881,19 @@ if _old_home is None:
     os.environ.pop("KRITHI_HOME")
 else:
     os.environ["KRITHI_HOME"] = _old_home
+
+# check_env: one install list for everything missing
+_bare = {**os.environ, "PATH": "/nonexistent"}
+_j = json.loads(subprocess.run([sys.executable, str(scripts / "check_env.py"), "--motion"], capture_output=True, text=True, env=_bare).stdout)
+_items = {p_["item"]: p_ for p_ in _j["install_plan"]}
+expect(_j["ok"] is False and any(k.startswith("ffmpeg") for k in _items), f"a missing ffmpeg must appear in the install plan: {_j['install_plan']}")
+expect(all(p_["command"] and p_["who"] in ("skill", "user") for p_ in _j["install_plan"]), "every plan step has a command and who runs it")
+expect("Node.js 22 or newer" in _items and "HyperFrames graphics layer" in _items and _items["HyperFrames graphics layer"].get("needs") == "Node.js 22 or newer",
+       f"with --motion a missing Node.js and graphics layer are planned, the layer after Node.js: {list(_items)}")
+_names = [p_["item"] for p_ in _j["install_plan"]]
+expect(_names.index("Node.js 22 or newer") < _names.index("HyperFrames graphics layer"), f"Node.js comes before the layer that needs it: {_names}")
+_j2 = json.loads(subprocess.run([sys.executable, str(scripts / "check_env.py")], capture_output=True, text=True, env=_bare).stdout)
+expect(not any("Node" in p_["item"] or "HyperFrames" in p_["item"] for p_ in _j2["install_plan"]), "without --motion the graphics layer is not part of the plan")
 
 if problems:
     print("FAIL")

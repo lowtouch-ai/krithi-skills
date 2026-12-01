@@ -31,16 +31,22 @@ Everything runs on the user's machine; nothing is uploaded. The user approves ea
 
 ### 0. Check the machine
 ```bash
-python3 <skill-dir>/scripts/check_env.py --need <long|shorts|all>
+python3 <skill-dir>/scripts/check_env.py --need <long|shorts|all> [--motion]
 ```
-If `ok` is false, show the `fix_first` lines. ffmpeg is a system program: print the command for the user's OS and let them run it (or approve you running it). For the Python packages, ask, then run `python3 <skill-dir>/scripts/setup_env.py` (a virtualenv under `~/.krithi/video/venv`, outside any repository). Re-run until it passes.
+Add `--motion` when the job needs the graphics layer: always for the `explainer` style, and when the user wants animated cards. Without it the layer is optional.
+
+If `ok` is false, **do not fix things one at a time.** Show the user one plain list built from `install_plan`: each missing item, why it is needed, its size, and the command that will be run. Ask once: "Install these now?" Nothing is installed before the answer. On a yes, run the steps in the order given, then re-run `check_env.py` until `ok` is true, and carry on with the user's request without asking again.
+- A step with `who: "skill"` is run by you. The Python packages go into a virtualenv outside any repository (`setup_env.py`, under `~/.krithi/video/venv`); the graphics layer is installed by `render_motion.py --setup`; ffmpeg and Node.js use the machine's package manager.
+- If a step has `may_need_admin` and asks for a password you cannot give (or fails for permission), show that exact command and let the user run it (in Claude Code they can type `! <command>`), then continue. Never use `sudo` tricks or change system settings to get around it.
+- A step with `who: "user"` has no safe one-line command on this system (for example Node.js 22 on Linux): show the instruction and wait.
+- If the user says no, say plainly what will not work without it (for example "no shorts without OpenCV", "no explainer without the graphics layer") and offer what still can be done, such as long-form only.
 
 ### 1. Intake
 Ask only for what is missing. Anything the user already said in their request counts as answered (for example "SRT captions", "skip lower thirds", "default brand"); do not ask again.
 - the recording file(s), and where finished files should go;
 - **which outputs:** long-form, shorts, or both;
 - the user's notes (focus areas, parts to skip, audience);
-- **the look of the shorts.** Two styles: `reel` (the default: the speaker fills the frame, keyword cards, captions with the spoken word on a magenta box) and `explainer` (a graphic panel above the speaker, who fills the lower part, with monospace captions at the seam; for tips, steps and lists). Use `explainer` only when the user asks for it in words such as "split-screen", "explainer" or "graphics above the speaker", or says "like the Codex tips video". If the request could mean either, ask one short question. You may offer `explainer` at the approval step for list or step-by-step content, but never switch on your own. Read `references/explainer.md` before proposing explainer clips;
+- **the look of the shorts.** Two styles: `reel` (the default: the speaker fills the frame, keyword cards, captions with the spoken word on a magenta box) and `explainer` (a graphic panel above the speaker, who fills the lower part, with monospace captions at the seam; for tips, steps and lists). Use `explainer` only when the user asks for it in words such as "split-screen", "explainer" or "graphics above the speaker", or says "like the Codex tips video". If the request could mean either, ask one short question. You may offer `explainer` at the approval step for list or step-by-step content, but never switch on your own. **Once `explainer` is chosen, re-run `check_env.py --motion` and handle its install list** (Node.js and the graphics layer) as in step 0 before rendering. Read `references/explainer.md` before proposing explainer clips;
 - **captions for the long video:** burned in, a separate SRT file, both, or none (default: SRT);
 - **speaker names and job titles.** Zoom, Meet and Restream files carry no speaker labels, so ask. Shorts use them for a lower third (the crop hides names burned into the source). On a clip with keyword cards the name tag shows from the end of the cover until half a second before the first card, and only when that leaves at least 3 seconds; otherwise it is skipped and the render report says so. For long-form, if the recording already shows names on screen, use `--no-lower-thirds` instead. Check that the speaker's name is spelled right in the transcript (Whisper often mishears names);
 - whether the user already has a Whisper transcript (it can be imported);
