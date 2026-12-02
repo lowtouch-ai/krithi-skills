@@ -32,7 +32,7 @@ The skills in this repository are reusable building blocks for that kind of work
 | [`prepare-pr`](#prepare-pr) | Takes finished, tested work to a pull request: reviews the change (bugs, security, quality, performance, requirements) and fixes what you approve, runs the tests, updates only the docs the change affects, checks the branch name fits the work, commits only in-scope files with a detailed message, then asks before pushing and opening the PR. |
 | [`review-pr`](#review-pr) | Reviews a pull request (a workshop participant's or one Krithi generated) against its requirements and the Krithi development process: validated findings with severity, file and line and a fix; a process compliance table for the eight workflow steps; a five-factor weighted scorecard and a recommendation. Revises the review from your feedback and keeps the history, then posts the approved comment to the PR only after you confirm the exact text. |
 | [`validate-pr`](#validate-pr) | Validates a pull request by testing it: works out the requirements, writes a test plan and Playwright tests into the repository (committed to the PR only after you approve the exact diff), builds and launches the app from the PR's exact commit for any stack, runs the tests, and saves screenshots, traces, console errors and app logs outside the repository per owner/repo/PR/run. Triages each failure as an application defect, a test problem or an environment issue, and computes Passed, Failed, Blocked or Needs Manual Verification. Supports reviewer challenges, extra scenarios, reruns and retests after fixes. |
-| [`video-editor`](#video-editor) | Turns a raw recording (podcast, webinar, training session; Zoom, Meet or Restream export) into a clean long-form video and a set of short vertical clips, locally with ffmpeg and Whisper. Transcribes, finds dead air and false starts, and proposes a cut list and a ranked list of 30 to 90 second moments; nothing renders until you approve each list. Long form: dead air and chatter cut, brand intro and outro, lower thirds, burned-in or SRT captions, loudness normalised, YouTube chapter timestamps. Shorts: 9:16 with the speaker kept in frame, word-by-word captions, title overlay, lower third, end card, plus a suggested title and post caption for each clip. |
+| [`video-editor`](#video-editor) | Turns a raw recording (podcast, webinar, training session; Zoom, Meet or Restream export) into a clean long-form video and a set of short vertical clips, locally with ffmpeg and Whisper. Transcribes, finds dead air and false starts, and proposes a cut list and a ranked list of 30 to 90 second moments; nothing renders until you approve each list. Long form: dead air and chatter cut, brand intro and outro, lower thirds, burned-in or SRT captions, loudness normalised, YouTube chapter timestamps. Shorts: 9:16 with the speaker kept in frame, word-by-word captions, title overlay, lower third, end card, plus a suggested title and post caption for each clip; a split-screen explainer look with animated graphics above the speaker. Promo: a vertical animated video made from a script and a voiceover, with no recording. |
 
 In Codex, install a skill with the command in its section, then restart Codex. Skills are installed as folders under `~/.codex/skills/` (or `$CODEX_HOME/skills/` if you set `CODEX_HOME`).
 
@@ -542,7 +542,7 @@ Validation evidence in `~/.krithi/validate-pr-artifacts/`, clones and worktrees 
 
 ## video-editor
 
-Turns a raw recording into finished videos with very little manual editing. Point the agent at a podcast, webinar or training session (MP4 or MOV, one file or several clips from one session) and it returns a clean long-form video and a set of short clips. Everything runs on your machine with ffmpeg and a Whisper model; nothing is uploaded and no paid editing service is involved.
+Turns a raw recording into finished videos with very little manual editing. Point the agent at a podcast, webinar or training session (MP4 or MOV, one file or several clips from one session) and it returns a clean long-form video and a set of short clips. Everything runs on your machine with ffmpeg and a Whisper model; nothing is uploaded and no paid editing service is involved. The one exception is the optional voice step of a promo (below), which sends the approved script to HeyGen after asking you.
 
 It works transcript first. It transcribes the recording, finds the gaps where nothing is happening (short pauses and long dead stretches, keeping any silent stretch where the picture is changing), and the agent proposes a **cut list**: where the real content starts and ends, which gaps and false starts to remove, and chapter markers. You see the cuts with the words around each one and the reason, and approve or edit them. Only then does it render. For shorts, the agent reads the transcript and proposes the strongest **30 to 90 second moments**, each with a hook, a one-line reason, a score, a title and a post caption, and renders only the ones you choose. Scripts check every list (no cut inside a word, clip lengths, opening words, overlaps, copy style) before anything renders.
 
@@ -552,11 +552,15 @@ Branding lives in one file, `assets/brand/brand.json`: logos, fonts, colours, in
 
 **Shorts** (one folder per clip: `clip.mp4`, `clip.srt`, `meta.md`): 1080x1920 with the speaker kept in frame by a face-aware crop that changes only at cuts; a title over the first seconds; word-by-word captions with the current word highlighted; a lower third; a gradient end card; loudness at -15 LUFS; and `meta.md` with the title, post caption and reason.
 
+**Explainer look** (a second style for shorts): ask for a "split-screen explainer" or "graphics above the speaker". A dark panel fills the top 40% of the frame with animated scenes (terminal, file tree, flow, checklist, chat bubble, steps, title, or a checked free-form scene) that start on the words they describe; the speaker fills the lower part, sized from their face, with monospace captions at the seam, a name tag, and optional call-to-action pills and a recap card. The scenes are drawn with HyperFrames (Apache 2.0), which needs Node.js 22+ and about 300 MB. A recording stored sideways (a normal phone video) is read upright.
+
+**Promo** (no recording): ask for "a vertical promo video" from a brief or a voiceover. The agent writes a script from your facts only (a length check flags long sentences and words a voice may misread), shows the script and a scene plan for approval, makes the voice, and renders `promo.mp4`, `promo.srt` and `cover.png`: a gradient background, a header, an optional title, word-by-word captions and animated scenes in the middle (a growing pile, a timeline, stages with status pills, a grid, one big number, a privacy box, rows of "this becomes that", a statement, and a closing card with a button). Every scene starts on the words it shows, and every word on screen comes from your brief. The voice is made with HeyGen's `heygen` command-line tool signed in with your HeyGen account, which sends the approved script to HeyGen after asking you, and uses a small amount of your plan's credits (about 1 credit for a 50-second script in tests on a Creator plan); or bring your own audio file (MP3, WAV or M4A) and nothing is sent anywhere. `heygen` runs on Linux and macOS (use WSL on Windows).
+
 Re-running with different instructions is cheap. The transcript and the dead-air analysis are kept in `~/.krithi/video/<name>/`, so "find three more clips about security" or "cut more of the pauses" starts from the existing work instead of transcribing again.
 
 **Limits to know about.** Face detection is simple: it suits one person facing the camera, and a panel or a side-by-side layout needs a check by eye. Speaker names are supplied by you, because Zoom, Meet and Restream files carry no speaker labels. Cutting false starts and choosing moments is the agent's judgement, so review the lists before approving. Export of the cut list to Premiere or DaVinci is not included yet.
 
-**Needs:** Python 3.8+ (3.11 or 3.12 recommended), `ffmpeg` and `ffprobe` built with `libass` and `libx264`, about 1 GB of disk for the Python packages in a virtualenv under `~/.krithi/video/venv` (outside any repository), and about 0.5 GB for the default Whisper model, which downloads on first use. Transcription takes roughly 0.4 times the recording's length on a CPU-only laptop; a GPU is faster. Details: [`SKILL.md`](skills/video-editor/SKILL.md).
+**Needs:** Python 3.8+ (3.11 or 3.12 recommended), `ffmpeg` and `ffprobe` built with `libass` and `libx264`, about 1 GB of disk for the Python packages in a virtualenv under `~/.krithi/video/venv` (outside any repository), and about 0.5 GB for the default Whisper model, which downloads on first use. Transcription takes roughly 0.4 times the recording's length on a CPU-only laptop; a GPU is faster. The first time you use the skill it checks your machine and shows one list of anything missing (ffmpeg, Node.js, the Python packages, the graphics layer, and for promos HeyGen's tool and sign-in); it asks once and installs what it can on your yes, and shows the command for anything that needs an administrator password. Details: [`SKILL.md`](skills/video-editor/SKILL.md).
 
 Install ffmpeg first if you do not have it (the skill checks and prints the right command for your system):
 
@@ -606,6 +610,18 @@ Several clips from one session:
 
 ```
 $video-editor edit these clips as one session: /path/part1.mp4 /path/part2.mp4 /path/part3.mp4
+```
+
+A split-screen explainer from the same recording:
+
+```
+$video-editor make a split-screen explainer from /path/to/recording.mp4: graphics above the speaker. The speaker is Alex Doe, Head of Product.
+```
+
+A promo from a brief (the agent shows the script and asks before making the voice):
+
+```
+$video-editor I need a vertical promo video for <product>. Facts: <three to six facts>. Call to action: <what to do and where>. About 40 seconds. Make the whole video, including the voice. Put the finished files in /path/to/folder.
 ```
 
 After the first run, ask for changes without starting over:
