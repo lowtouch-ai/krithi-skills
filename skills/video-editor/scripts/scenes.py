@@ -316,20 +316,23 @@ def check_scene(sc, tag):
     return errs
 
 
-def resolve_scenes(clip, tag, words, start, end, errors, warnings, find_phrase, keep_map=None):
+def resolve_scenes(clip, tag, words, start, end, errors, warnings, find_phrase, keep_map=None, check=None, parts=None, max_per_minute=None, chain_by_name=False):
     """Check a clip's scenes and give each scene and part the second it is spoken (source seconds).
 
     `find_phrase(words, phrase, after)` is validate_clips.find_phrase. Returns the scenes with `at` (start of the scene),
-    `end`, and an `at` on every part that has a `say`."""
+    `end`, and an `at` on every part that has a `say`. `check` and `parts` stand in for check_scene and _parts (the promo style
+    has its own scene types); `max_per_minute` replaces MAX_SCENES_PER_MINUTE; with `chain_by_name` the parts of one list
+    must be in the order spoken but different lists (a trail and its chips) may interleave."""
+    check, parts = check or check_scene, parts or _parts
     scenes = clip.get("scenes") or []
     out, last = [], None
     minutes = max((end - start) / 60.0, 0.1)
-    if len(scenes) > max(2, int(MAX_SCENES_PER_MINUTE * minutes + 1)):
+    if len(scenes) > max(2, int((max_per_minute or MAX_SCENES_PER_MINUTE) * minutes + 1)):
         warnings.append(f"{tag}: {len(scenes)} scenes in {minutes * 60:.0f} s is busy; about one every 10 s reads best")
     for si, sc in enumerate(scenes, 1):
         sc = copy.deepcopy(sc)  # the checks add times to the parts; the clip as written stays as it is
         stag = f"{tag} scene {si}"
-        errs = check_scene(sc, stag)
+        errs = check(sc, stag)
         if errs:
             errors.extend(errs)
             continue
@@ -341,15 +344,19 @@ def resolve_scenes(clip, tag, words, start, end, errors, warnings, find_phrase, 
         last = at
         res_sc = {**sc, "at": round(at, 3)}
         p_last = at
-        for name, idx, part in _parts(sc):
+        chain = {}
+        for name, idx, part in parts(sc):
             say = _s(part.get("say"))
             if not say:
                 continue
+            if chain_by_name:
+                p_last = chain.get(name, at)
             h2, e2 = find_phrase(words, say, p_last)
             if h2 is None:
                 errors.append(f"{stag} {name} {idx + 1}: the words \"{say}\" are " + ("spoken before the previous part; parts must be in the order spoken" if e2 else "not spoken in this clip"))
                 continue
             p_last = h2[0]
+            chain[name] = p_last
             part["at"] = round(h2[0], 3)
         res_sc["data"] = sc.get("data")
         out.append(res_sc)

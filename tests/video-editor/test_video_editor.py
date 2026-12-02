@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Smoke test for video-editor scripts that need no ffmpeg. Run: python3 tests/video-editor/test_video_editor.py"""
-import json, os, subprocess, sys, tempfile
+import io, json, os, subprocess, sys, tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
@@ -882,6 +882,108 @@ if _old_home is None:
 else:
     os.environ["KRITHI_HOME"] = _old_home
 
+# promo style, step one: checks, caption phrases and word-by-word colouring, background, and an end-to-end render from a voice file
+import promo as _pm
+_pcfg = _pm.settings({})
+_pw = [{"word": w, "start": 0.4 * i, "end": 0.4 * i + 0.3} for i, w in enumerate("Your backlog keeps growing. Give it a ticket and approve".split())]
+_e, _w, _n = _pm.check({"title": "Meet Krithi", "accent": "Krithi", "header": "A · B", "highlights": ["ticket", "nope"]}, _pw, 30.0, _pcfg)
+expect(not _e and any("nope" in x for x in _w), f"a spoken highlight passes and a never-spoken one warns: {_e} {_w}")
+expect(_pm.check({"title": "Meet", "accent": "Krithi"}, _pw, 30.0, _pcfg)[0], "an accent that is not in the title must be refused")
+expect(_pm.check({"title": "x" * 40}, _pw, 30.0, _pcfg)[0], "a title over 28 characters must be refused")
+expect(_pm.check({"title": "T"}, _pw, 400.0, _pcfg)[0], "a promo over the hard length limit must be refused")
+expect(_pm.check({"title": "T"}, [], 30.0, _pcfg)[0], "no words must be refused")
+expect(not _pm.check({}, _pw, 30.0, _pcfg)[0], "a promo with no title is allowed: the title belongs to the content")
+_nt = []
+_pm.title_events(lambda *a_: _nt.append(a_), 1080, 1920, "", "", None, _pcfg, str, "W", "H", 0, 1)
+expect(not _nt, "no title means no title event")
+from fontmetrics import Font as _Font
+_F = _Font(scripts.parent / "assets/brand/fonts/Poppins-Bold.ttf")
+_g = _pm.phrase_groups(_pw, _F, 60, 1080 * 0.88, _pcfg)
+expect([" ".join(x["word"] for x in grp) for grp in _g][:2] == ["Your backlog keeps growing.", "Give it a ticket and"], f"captions break at punctuation and the word limit: {_g}")
+_ev = []
+_pm.caption_events(lambda l, a, b, st, t: _ev.append((a, b, t)), _F, 1080, 1920, _g[:1], _pcfg, "W", "D", "H", lambda s: s, 60, ["growing"], lead=0.0)
+expect(len(_ev) == 4 and all(abs(a2 - b1) < 1e-9 for (_, b1, _), (a2, _, _) in zip(_ev, _ev[1:])), f"one event per word, back to back: {_ev}")
+expect(_ev[0][2].count("\\1c" + "W") == 1 and _ev[0][2].count("\\1cD") == 3, f"only the first word is lit on the first word: {_ev[0][2]}")
+expect(_ev[3][2].count("\\1cH") == 1 and _ev[3][2].count("\\1cD") == 0, f"the highlighted word shows in the accent colour once spoken: {_ev[3][2]}")
+_bgd = tmp / "bgd"; _bgd.mkdir()
+import render_long as _rl
+_bp, _berr = _pm.make_background(270, 480, _pcfg, _bgd, _rl.run_ffmpeg)
+expect(_bp is not None and _bp.exists(), f"the promo background must render: {_berr}")
+_vo = tmp / "voice.wav"
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=220:d=12", str(_vo)])
+_ptr = write("ptr.json", {"segments": [{"start": 0, "end": 11, "words": [{"word": w, "start": 0.5 + 0.5 * i, "end": 0.9 + 0.5 * i} for i, w in enumerate("Meet the agent that delivers, with a human at every gate.".split())]}]})
+_pj = write("promo.json", {"title": "Meet Krithi", "accent": "Krithi", "header": "LOWTOUCH.AI", "highlights": ["delivers"]})
+_r = run("render_promo.py", "--audio", str(_vo), "--transcript", _ptr, "--promo", _pj, "--out-dir", str(tmp / "promo-out"), "--preview", "--brand", str(scripts.parent / "assets/brand/brand.json"))
+_pr = json.loads(_r.stdout) if _r.stdout.strip().startswith("{") else {}
+expect(_pr.get("ok") and (tmp / "promo-out/promo.mp4").exists() and (tmp / "promo-out/promo.srt").exists(), f"promo render from a voice file failed: {_r.stdout[-400:]} {_r.stderr[-300:]}")
+expect(_pr.get("ok") and abs(_pr["measured_seconds"] - (12 + _pcfg["lead"] + _pcfg["tail"])) < 0.2, f"promo length is the voice plus lead and tail: {_pr}")
+expect(json.loads(run("render_promo.py", "--audio", str(_vo), "--transcript", _ptr, "--promo", _pj, "--out-dir", str(tmp / "promo-out"), "--preview").stdout)["ok"] is False, "a second render into the same folder must be refused")
+expect(json.loads(run("render_promo.py", "--audio", str(_vo), "--transcript", _ptr, "--promo", write("bad_promo.json", {"title": "x" * 40}), "--out-dir", str(tmp / "p2"), "--check").stdout)["ok"] is False, "--check must report a bad promo.json")
+
+# promo style, step two: scene checks, spoken-order timing, filling untimed parts, page building
+import promo_scenes as _ps
+from validate_clips import find_phrase as _fp
+_sw = [{"word": w, "start": 0.5 * i, "end": 0.5 * i + 0.4} for i, w in enumerate(
+    "Your backlog keeps growing Give it a ticket PM approves then audit trail and air gap capable with logs".split())]
+_ok = {"type": "stages", "say": "Give it a ticket", "data": {"stages": [{"title": "Plan", "pill": "PM approves", "say": "Give it a ticket", "done_say": "approves"}]}}
+expect(not _ps.check_scene(_ok, "t"), f"a valid stages scene: {_ps.check_scene(_ok, 't')}")
+expect(_ps.check_scene({"type": "nope", "say": "x"}, "t"), "an unknown scene type must be refused")
+expect(_ps.check_scene({"type": "pile", "data": {"label": "B"}}, "t"), "a scene with no 'say' must be refused")
+expect(_ps.check_scene({"type": "stages", "say": "x", "data": {"stages": [{"title": "t"}] * 6}}, "t"), "more than five stages must be refused")
+expect(_ps.check_scene({"type": "pile", "say": "x", "data": {"label": "B", "from": 9, "to": 3}}, "t"), "a count that falls must be refused")
+expect(_ps.check_scene({"type": "equation", "say": "x", "data": {"left": "A =", "lines": [{"text": "t", "style": "loud"}]}}, "t"), "an unknown line style must be refused")
+expect(_ps.check_scene({"type": "stages", "say": "x", "data": {"stages": [{"title": "t", "sub": "s"}] * 5}}, "t", max_height=700), "a scene taller than the space must be refused")
+_e2, _w2 = [], []
+_bnd = {"scenes": [{"type": "boundary", "say": "audit trail", "data": {"label": "L", "trail": [{"text": "a", "say": "audit trail"}, {"text": "b"}], "chips": ["Air-gap"], "chips_say": "air gap capable"}}]}
+_r = _ps.resolve(_bnd, _sw, 9.0, _e2, _w2, _fp)
+_tr = [p for n, i, p in _ps._parts(_r[0]) if n == "trail"]
+expect(not _e2 and len(_r) == 1 and _tr[1]["at"] > _tr[0]["at"], f"a trail line with no say follows the one before it: {_e2} {_tr}")
+_ch = [p for n, i, p in _ps._parts(_r[0]) if n == "chips"]
+expect(_ch and _ch[0]["at"] > _tr[0]["at"], "different lists (trail, chips) may be timed independently")
+_e3 = []
+_ps.resolve({"scenes": [{"type": "pile", "say": "Give it a ticket", "data": {"label": "B"}}, {"type": "pile", "say": "Your backlog", "data": {"label": "B"}}]}, _sw, 9.0, _e3, [], _fp)
+expect(_e3 and "order spoken" in _e3[0], f"scenes out of spoken order must be refused: {_e3}")
+_cols = {"accent": "#7ED957", "accent2": "#FB47DE", "text": "#FFF", "dim": "#999", "card": "#111", "border": "#222"}
+for _t, _d in (("pile", {"label": "B", "cards": 4}), ("timeline", {"nodes": [{"label": "a"}, {"label": "b"}]}),
+               ("stages", _ok["data"]), ("grid", {"label": "L", "rows": 2, "cols": 3, "strike_say": "approves"}),
+               ("boundary", _bnd["scenes"][0]["data"]), ("outcomes", {"rows": [{"from": "a", "to": "b"}]}),
+               ("equation", {"left": "A =", "lines": [{"text": "b"}]}), ("end", {"name": "n", "accent": ".ai", "button": "Go", "button_say": "approves"})):
+    _sc = {"type": _t, "data": _d, "say": "Your backlog", "start": 1.0, "end": 6.0, "fit": 1.0, "top": 0, "part_at": {}}
+    _h = _ps.build_page([_sc], _cols, [("Brand", 600, "x.ttf")], 1080, 864, 7.0)
+    expect('id="s1"' in _h and "tl.fromTo" in _h and "{{" not in _h.split("<script>")[-1], f"the {_t} page must build")
+_cust = {"type": "custom", "say": "x", "start": 0, "end": 3, "fit": 1.0, "top": 0, "part_at": {}, "data": {"html": '<div id="a">x</div>', "css": ".a { color: red; }", "anim": [{"el": "a", "effect": "pop"}]}}
+expect('id="s1-a"' in _ps.build_page([_cust], _cols, [], 1080, 864, 4.0), "a custom promo scene must prefix its ids")
+_pe = json.loads(run("render_promo.py", "--audio", str(_vo), "--transcript", _ptr, "--promo", write("sc_promo.json", {"scenes": [{"type": "pile", "say": "never said", "data": {"label": "B"}}]}), "--check").stdout)
+expect(_pe["ok"] is False and any("not spoken" in e for e in _pe["errors"]), f"--check must report a scene whose words are never spoken: {_pe}")
+_pm_ok = json.loads(run("render_promo.py", "--audio", str(_vo), "--transcript", _ptr, "--promo", write("sc_ok.json", {"scenes": [{"type": "pile", "say": "Meet the agent", "data": {"label": "B"}}]}), "--check").stdout)
+expect(_pm_ok["ok"] and _pm_ok["scenes"] == 1, f"--check counts a valid scene: {_pm_ok}")
+
+# promo script check
+_sp = tmp / "script.txt"
+_sp.write_text("# a note\n[pause here]\nYour backlog keeps growing. Tickets pile up and sprints slip.\nMeet Krithi, an AI agent that delivers software end to end, from the first ticket to the release, with a human approving at every gate along the way.\nSee us at www.lowtouch.ai and the PRD in 2 days.\n", encoding="utf-8")
+_sj = json.loads(run("promo_script.py", str(_sp), "--seconds", "30", "--out", str(tmp / "voice.txt")).stdout)
+expect(_sj["ok"] and _sj["words"] > 30 and _sj["estimated_seconds"] == round(_sj["words"] / 2.5, 1), f"script check ran: {_sj}")
+expect(_sj["sentences"] == 4 and "note" not in (tmp / "voice.txt").read_text() and "pause" not in (tmp / "voice.txt").read_text(), "notes and brackets are left out of the voice text")
+expect(any("one sentence" in w for w in _sj["warnings"]), f"a long sentence is flagged: {_sj['warnings']}")
+expect(any("www.lowtouch.ai" in w and "PRD" in w and "2" in w for w in _sj["warnings"]), f"addresses, abbreviations and digits are flagged for the voice: {_sj['warnings']}")
+expect(any("aimed for" in w for w in _sj["warnings"]), f"a length far from the target is flagged: {_sj['warnings']}")
+expect(json.loads(run("promo_script.py", str(tmp / "nope.txt")).stdout)["ok"] is False, "a missing script is reported")
+
+# promo scenes, fixes from the blind test: doubled end name, crowded timeline, invented count, equation without a left part, stuck thin scenes
+expect(_ps.check_scene({"type": "end", "say": "x", "data": {"name": "Krithi", "accent": "Krithi"}}, "t"), "an accent that repeats the name must be refused")
+expect(not _ps.check_scene({"type": "end", "say": "x", "data": {"name": "lowtouch", "accent": ".ai"}}, "t"), "name and accent that differ are fine")
+_tl = lambda labels: {"type": "timeline", "say": "x", "data": {"nodes": [{"label": l} for l in labels]}}
+expect(_ps.check_scene(_tl(["Ticket", "Requirements", "Plan", "Build", "Test", "Merge"]), "t"), "six nodes with a 12-letter label must be refused")
+expect(not _ps.check_scene(_tl(["Req", "Plan", "Code", "Test", "Release"]), "t"), "five short labels fit")
+_pg = lambda d: _ps.build_page([{"type": "pile", "data": d, "say": "x", "start": 0, "end": 5, "fit": 1.0, "top": 0}], _cols, [], 1080, 864, 6.0)
+expect('id="s1n"' not in _pg({"label": "B", "cards": 3}), "a pile with no 'to' shows no count")
+expect('id="s1n"' in _pg({"label": "B", "cards": 3, "from": 1, "to": 9, "count_label": "open"}), "a pile with 'to' shows the count")
+expect(not _ps.check_scene({"type": "equation", "say": "x", "data": {"lines": [{"text": "a"}]}}, "t"), "an equation needs no left part")
+_wd = {"scenes": [{"type": "timeline", "say": "Your backlog", "data": {"nodes": [{"label": "a"}, {"label": "b"}]}}, {"type": "pile", "say": "air gap capable", "data": {"label": "B"}}]}
+_wl = []
+_ps.resolve(_wd, [{**w, "start": w["start"] * 3, "end": w["end"] * 3} for w in _sw], 30.0, [], _wl, _fp)
+expect(any("stays on screen" in w for w in _wl), f"a thin scene on screen over 10 s is flagged even with timed parts: {_wl}")
+
 # check_env: one install list for everything missing
 _bare = {**os.environ, "PATH": "/nonexistent"}
 _j = json.loads(subprocess.run([sys.executable, str(scripts / "check_env.py"), "--motion"], capture_output=True, text=True, env=_bare).stdout)
@@ -894,6 +996,178 @@ _names = [p_["item"] for p_ in _j["install_plan"]]
 expect(_names.index("Node.js 22 or newer") < _names.index("HyperFrames graphics layer"), f"Node.js comes before the layer that needs it: {_names}")
 _j2 = json.loads(subprocess.run([sys.executable, str(scripts / "check_env.py")], capture_output=True, text=True, env=_bare).stdout)
 expect(not any("Node" in p_["item"] or "HyperFrames" in p_["item"] for p_ in _j2["install_plan"]), "without --motion the graphics layer is not part of the plan")
+
+# promo voice: HeyGen's tool wrapped, checked without spending credits (the tool and the network are faked)
+import promo_voice as _pv
+_real = (_pv.find_heygen, _pv.run_heygen, _pv.urllib.request.urlopen)
+try:
+    _pv.find_heygen = lambda: None
+    _st = _pv.status()
+    expect(_st["installed"] is False and "install" in _st["fix"], f"a missing heygen is reported with a fix: {_st}")
+    _tx = tmp / "voice_text.txt"; _tx.write_text("Meet Krithi, an agent that delivers.\n", encoding="utf-8")
+    _o = _pv.speak(_ns := type("A", (), {"text_file": str(_tx), "out": str(tmp / "v1.wav"), "voice_id": None, "model": None, "language": None, "brand": str(scripts.parent / "assets/brand/brand.json")})())
+    expect(_o["ok"] is False and "not ready" in _o["error"], f"speak without heygen must refuse: {_o}")
+    _calls = []
+    def _fake_run(args, timeout=300):
+        _calls.append(args)
+        if args[:3] == ["user", "me", "get"]:
+            left = 100 - sum(1 for c in _calls if c[:3] == ["model", "audio", "tts"])
+            return {"data": {"email": "t@x", "billing_type": "subscription", "subscription": {"plan": "creator", "credits": {"premium_credits": {"remaining": left}, "add_on_credits": {}}}}}, None
+        if args[:4] == ["model", "audio", "tts", "create"]:
+            return {"data": {"audio_url": "https://example.invalid/a.wav", "duration": 4.2}}, None
+        if args[:4] == ["model", "audio", "voices", "list"]:
+            return {"data": [{"name": "Janet", "voice_id": "v1", "gender": "female", "locale": "en-US", "tags": ["Warm"], "preview_audio_url": "https://p"}], "has_more": True}, None
+        return None, "unexpected"
+    _pv.find_heygen = lambda: "/fake/heygen"
+    _pv.run_heygen = _fake_run
+    class _Resp(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    _pv.urllib.request.urlopen = lambda url, timeout=0: _Resp(b"RIFFfake")
+    _o = _pv.speak(_ns)
+    expect(_o["ok"] and (tmp / "v1.wav").read_bytes() == b"RIFFfake" and _o["credits_before"] == 100 and _o["credits_after"] == 99 and _o["credits_used"] == 1, f"speak saves the audio and reports the credits: {_o}")
+    _t = [c for c in _calls if c[:4] == ["model", "audio", "tts", "create"]][0]
+    expect("--voice-id" in _t and _t[_t.index("--voice-id") + 1] == "83548de556df48ba8c09c42a57c51d85" and _t[_t.index("--model") + 1] == "heygen-voice-1-turbo", f"the brand's default voice and model are used: {_t}")
+    expect(_pv.speak(_ns)["ok"] is False, "speak must not overwrite an earlier voice")
+    _ns.out = str(tmp / "v2.wav"); _tx.write_text("x" * 10001, encoding="utf-8")
+    expect(_pv.speak(_ns)["ok"] is False and "10000" in _pv.speak(_ns)["error"], "a script over 10,000 characters is refused")
+    _tx.write_text("   ", encoding="utf-8")
+    expect(_pv.speak(_ns)["ok"] is False, "an empty script is refused")
+    _vv = _pv.voices(type("V", (), {"query": "warm", "gender": "female", "language": "en", "limit": 5})())
+    expect(_vv["ok"] and _vv["voices"][0]["name"] == "Janet" and _vv["more"] is True, f"voices are listed compactly: {_vv}")
+    _vc = [c for c in _calls if c[:4] == ["model", "audio", "voices", "list"]][0]
+    expect(_vc[_vc.index("--query") + 1] == "warm" and "--gender" in _vc, "the search terms reach heygen")
+    def _fake_run2(args, timeout=300):
+        q = args[args.index("--query") + 1] if "--query" in args else ""
+        hit = {"warm": [{"name": "W", "voice_id": "w1"}], "confident": [{"name": "C", "voice_id": "c1"}]}.get(q, [])
+        return {"data": hit, "has_more": False}, None
+    _pv.run_heygen = _fake_run2
+    _v2 = _pv.voices(type("V", (), {"query": "warm confident narrator", "gender": None, "language": "en", "limit": 5})())
+    expect(_v2["ok"] and {v["voice_id"] for v in _v2["voices"]} == {"w1", "c1"} and "any one" in _v2["note"], f"a phrase that finds nothing falls back to its single words: {_v2}")
+    _pv.run_heygen = _fake_run
+    _bv = tmp / "bv.json"; _bv.write_text(json.dumps({"voice": {"voice_id": "abc"}}))
+    expect(_pv.brand_voice(str(_bv))["voice_id"] == "abc" and _pv.brand_voice(str(_bv))["model"] == "heygen-voice-1-turbo", "a brand's voice settings override the defaults one by one")
+finally:
+    _pv.find_heygen, _pv.run_heygen, _pv.urllib.request.urlopen = _real
+_vj = json.loads(subprocess.run([sys.executable, str(scripts / "check_env.py"), "--voice"], capture_output=True, text=True, env={**os.environ, "PATH": "/nonexistent", "HOME": str(tmp / "nohome")}).stdout)
+_vi = {p_["item"]: p_ for p_ in _vj["install_plan"]}
+expect("HeyGen's command-line tool (heygen)" in _vi and _vi["HeyGen's command-line tool (heygen)"]["who"] == "user" and "Sign in to HeyGen with the team account" in _vi, f"--voice plans the tool and the sign-in as steps for the user: {list(_vi)}")
+
+# a scene field of the wrong type is an error message, not a crash (from the blind test)
+_wt = _ps.check_scene({"type": "pile", "say": "x", "data": {"label": "B", "cards": ["a", "b"]}}, "t")
+expect(_wt and "wrong type" in _wt[0], f"cards given as a list must be reported, not raise: {_wt}")
+expect(_ps.check_scene({"type": "grid", "say": "x", "data": {"label": "L", "rows": "two"}}, "t"), "text where a number belongs must be reported")
+_ct = json.loads(run("render_promo.py", "--audio", str(_vo), "--transcript", _ptr, "--promo", write("st.json", {"scenes": [{"type": "pile", "say": "Meet the agent", "data": {"label": "B"}}, {"type": "pile", "say": "at every gate", "data": {"label": "C"}}]}), "--check").stdout)
+expect(_ct["ok"] and len(_ct["scene_times"]) == 2 and _ct["scene_times"][0]["seconds"] > 0 and "to" in _ct["scene_times"][0], f"--check lists each scene's times: {_ct}")
+
+# promo polish: scenes scale up as far as their text allows; end card defaults and kicker
+_oc = lambda a, b: {"type": "outcomes", "data": {"rows": [{"from": a, "to": b}]}}
+expect(_ps.fit_cap(_oc("A", "B")) > _ps.fit_cap(_oc("Reviewer approves", "Change goes ahead")) > _ps.fit_cap(_oc("A very long left side text here", "and a long right side text")), "longer text lowers how far a scene may scale")
+_pl = _ps.place([{"type": "outcomes", "data": {"rows": [{"from": "A", "to": "B"}]}}], 336, 1200)[0]
+expect(1.25 < _pl["fit"] <= _ps.MAX_FIT, f"a small scene scales past the old 1.25 limit but not beyond the maximum: {_pl['fit']}")
+_mid = _oc("Reviewer approves", "Merged")
+_pl2 = _ps.place([_mid], 336, 1200)[0]
+expect(1.0 < _ps.fit_cap(_mid) < _ps.MAX_FIT and _pl2["fit"] <= _ps.fit_cap(_mid) + 1e-3, f"place never scales past the text's own limit: {_pl2['fit']} vs {_ps.fit_cap(_mid)}")
+_wide = {"type": "outcomes", "say": "x", "data": {"rows": [{"from": "A very long left side text here", "to": "and a long right side text"}]}}
+expect(any("too long to fit" in e for e in _ps.check_scene(_wide, "t")), "text too wide for the frame even at normal size is refused")
+_tn = {"type": "timeline", "data": {"nodes": [{"label": "Req"}, {"label": "Plan"}, {"label": "Code"}]}}
+_tn6 = {"type": "timeline", "data": {"nodes": [{"label": "Ticket"}] * 6}}
+expect(_ps.fit_cap(_tn) > _ps.fit_cap(_tn6), "more timeline nodes lower the limit")
+_es = [{"type": "end", "data": {"button": "Go"}}]
+_ps.fill_end_defaults(_es, {"name": "lowtouch.ai", "shorts": {"end_card": {"url": "www.lowtouch.ai"}}})
+expect(_es[0]["data"]["name"] == "lowtouch" and _es[0]["data"]["accent"] == ".ai" and _es[0]["data"]["url"] == "www.lowtouch.ai", f"an end card with no name or address takes the brand's: {_es[0]['data']}")
+_es2 = [{"type": "end", "data": {"name": "Acme", "url": "acme.io"}}]
+_ps.fill_end_defaults(_es2, {"name": "lowtouch.ai", "shorts": {"end_card": {"url": "www.lowtouch.ai"}}})
+expect(_es2[0]["data"]["name"] == "Acme" and _es2[0]["data"]["url"] == "acme.io", "an end card that gives its own name and address keeps them")
+expect(not _ps.check_scene({"type": "end", "say": "x", "data": {"button": "Go", "kicker": "Krithi · Review"}}, "t"), "an end card needs no name, and may have a kicker")
+expect(">KRITHI · PULL REQUEST REVIEW<" in _ps.build_page([{"type": "end", "data": {"name": "n", "kicker": "Krithi · Pull request review"}, "say": "x", "start": 0, "end": 4, "fit": 1.0, "top": 0, "part_at": {}}], _cols, [], 1080, 864, 5.0), "the kicker shows on the end card, in capitals")
+
+# promo stat scene: one big number
+_st = {"type": "stat", "say": "Your backlog", "data": {"before": "Two weeks of sprint work", "value": "0.5", "unit": "day", "label": "per AI sprint", "strike_say": "keeps growing", "value_say": "ticket"}}
+expect(not _ps.check_scene(_st, "t"), f"a valid stat scene: {_ps.check_scene(_st, 't')}")
+expect(_ps.check_scene({"type": "stat", "say": "x", "data": {"unit": "day"}}, "t"), "a stat needs a value")
+expect(_ps.check_scene({"type": "stat", "say": "x", "data": {"value": "12345678"}}, "t"), "a value over 7 characters is refused")
+_er = []
+_sr = _ps.resolve({"scenes": [_st]}, _sw, 9.0, _er, [], _fp)
+_sp = {n: p_["at"] for n, i, p_ in _ps._parts(_sr[0])}
+expect(not _er and set(_sp) == {"strike", "value"} and _sp["value"] > _sp["strike"], f"the strike and the number are timed on their own words: {_er} {_sp}")
+_pg2 = lambda d: _ps.build_page([{"type": "stat", "data": d, "say": "x", "start": 0, "end": 6, "fit": 1.0, "top": 0, "part_at": {}}], _cols, [], 1080, 864, 7.0)
+_h1 = _pg2({"value": "0.5", "unit": "day"})
+expect("toFixed(1)" in _h1 and 'class="stv"' in _h1 and 'class="sl"' not in _h1, "a numeric value counts up, keeping its decimals, and uses its own style names")
+expect("toFixed" not in _pg2({"value": "3x"}), "a value that is not a plain number does not count up")
+expect('class="stb"' not in _pg2({"value": "5"}) and 'class="stb"' in _pg2({"value": "5", "before": "Before"}), "the struck-out line shows only with a before figure")
+expect("padding-top" in _ps.build_page([{"type": "boundary", "data": {"label": "L"}, "say": "x", "start": 0, "end": 4, "fit": 1.0, "top": 0, "part_at": {}}], _cols, [], 1080, 864, 5.0), "the boundary box leaves room for its tab above")
+expect(0 < _ps.fit_cap(_st) <= 3 and _ps.est_height(_st) > 0, "a stat has a size estimate and a limit")
+
+# promo outcomes rows: a detail line, and a warning for rows that say nothing
+_ro = {"type": "outcomes", "say": "x", "data": {"rows": [{"kicker": "K", "from": "Reviewer", "to": "Decides", "sub": "Always a person"}]}}
+expect(not _ps.check_scene(_ro, "t"), f"an outcomes row may have a sub line: {_ps.check_scene(_ro, 't')}")
+expect(_ps.check_scene({**_ro, "data": {"rows": [{"from": "A", "to": "B", "sub": "x" * 41}]}}, "t"), "a sub line over 40 characters is refused")
+_h_sub = _ps.build_page([{**_ro, "start": 0, "end": 5, "fit": 1.0, "top": 0, "part_at": {}}], _cols, [], 1080, 864, 6.0)
+expect("<em>Always a person</em>" in _h_sub, "the sub line is drawn under the row")
+expect(_ps.est_height({"type": "outcomes", "data": {"rows": [{"from": "a", "to": "b", "sub": "c"}]}}) > _ps.est_height({"type": "outcomes", "data": {"rows": [{"from": "a", "to": "b"}]}}), "a sub line adds height")
+expect(_ps.repeats("Flag", "Flagged") and _ps.repeats("Same", "same!") and not _ps.repeats("Database migration", "Flagged"), "repeats compares the plain letters, either way round")
+_cw = _ps.content_warnings({"type": "outcomes", "data": {"rows": [{"from": "Flag", "to": "Flagged"}, {"from": "Human", "to": "Decision"}, {"from": "Human", "to": "Decision"}]}}, "S")
+expect(len(_cw) == 2 and "say the same" in _cw[0] and "same apart" in _cw[1], f"repeating and duplicate rows are warned about: {_cw}")
+_ew = []
+_ps.resolve({"scenes": [{"type": "outcomes", "say": "Meet the agent", "data": {"rows": [{"from": "Flag", "to": "Flagged"}]}}]}, [{"word": w, "start": 0.4 * i, "end": 0.4 * i + 0.3} for i, w in enumerate("Meet the agent that delivers".split())], 4.0, [], _ew, _fp)
+expect(any("say the same" in w for w in _ew), f"resolve passes the row warnings on: {_ew}")
+
+# promo: rows and trail lines are on screen as faint placeholders before their words are spoken
+_gh = _ps.build_page([{"type": "outcomes", "data": {"rows": [{"from": "A", "to": "B"}, {"from": "C", "to": "D"}]}, "say": "x", "start": 0, "end": 8, "fit": 1.0, "top": 0, "part_at": {"rows0": 3.0, "rows1": 5.0}}], _cols, [], 1080, 864, 9.0)
+expect('opacity: 0.35' in _gh and 'class="oc"' in _gh and "immediateRender: false" in _gh, "outcomes rows show as faint outlines first")
+from html.parser import HTMLParser as _HP
+class _Nest(_HP):
+    def __init__(self):
+        super().__init__(); self.stack, self.bad = [], []
+    def handle_starttag(self, tag, attrs):
+        if tag == "div" and "p" in self.stack:
+            self.bad.append("div inside p")
+        if tag not in ("br", "i", "u") or tag in ("i", "u"):
+            self.stack.append(tag)
+    def handle_endtag(self, tag):
+        if tag in self.stack:
+            while self.stack and self.stack.pop() != tag:
+                pass
+_nest = _Nest(); _nest.feed(_gh)
+expect(not _nest.bad, f"the row markup must not put a block inside a paragraph (the browser would split it): {_nest.bad}")
+import re as _re
+_first = [float(m.group(1)) for m in _re.finditer(r'tl.fromTo\("#s1o0", \{opacity: 0\}, \{opacity: 0.35[^}]*\}, ([0-9.]+)\)', _gh)]
+expect(_first and _first[0] < 3.0, f"the outline of a row appears before the row's words (at 3.0 s): {_first}")
+_bg = _ps.build_page([{"type": "boundary", "data": {"label": "L", "trail": [{"text": "Stays inside", "say": "x"}]}, "say": "x", "start": 0, "end": 8, "fit": 1.0, "top": 0, "part_at": {"trail0": 4.0}}], _cols, [], 1080, 864, 9.0)
+expect('class="gh"' in _bg and 'class="tc"' in _bg and "Stays inside" in _bg, "a trail line has a placeholder bar until it is spoken")
+
+# blind-test fixes: title size, timeline end labels, sparse scene starts, repeated end-card text, real last-scene length
+import promo as _pm2
+_Fb = _Font(scripts.parent / "assets/brand/fonts/Poppins-Bold.ttf")
+_c2 = _pm2.settings({})
+_s_short, _s_long, _s_huge = (_pm2.title_size(_Fb, t, 1080, 1920, _c2) for t in ("Meet Krithi", "Krithi writes unit tests", "A title that is far too long to fit across"))
+expect(_s_short == _pm2.title_size(_Fb, "Hi", 1080, 1920, _c2), "short titles all use the same size, as in the reference")
+expect(_s_huge < _s_long < _s_short, f"a title shrinks only once it would be too wide: {_s_short} {_s_long} {_s_huge}")
+expect(_Fb.width("Krithi writes unit tests", _s_long) <= 1080 * 0.84 + 2, "a long title stays within the widest allowed")
+_edge = lambda labels: {"type": "timeline", "data": {"nodes": [{"label": l} for l in labels]}}
+_tlh = _ps.build_page([{**_edge(["Read", "Check", "Propose tests"]), "say": "x", "start": 0, "end": 6, "fit": 1.0, "top": 0, "part_at": {}}], _cols, [], 1080, 864, 7.0)
+expect('class="tn first"' in _tlh and 'class="tn last"' in _tlh and _tlh.count('class="tn"') == 1 and ".tn.last span" in _tlh, "the first and last timeline labels line up with their dots, so a long end label cannot leave the frame")
+_sp = {"scenes": [{"type": "stat", "say": "Meet the agent", "data": {"value": "7", "before": "B", "value_say": "every gate"}}]}
+_spw = []
+_ps.resolve(_sp, [{"word": w, "start": 0.9 * i, "end": 0.9 * i + 0.4} for i, w in enumerate("Meet the agent that delivers, with a human at every gate.".split())], 11.0, [], _spw, _fp)
+expect(any("shows little" in w for w in _spw), f"a scene whose first part comes much later is warned about: {_spw}")
+_ew2 = _ps.content_warnings({"type": "end", "data": {"line": "Book a demo", "button": "Book a demo"}}, "S")
+expect(_ew2 and "repeats the button" in _ew2[0], f"an end-card line that repeats its button is warned about: {_ew2}")
+expect(not _ps.content_warnings({"type": "end", "data": {"line": "See it on your own pull requests.", "button": "Book a demo"}}, "S"), "different line and button are fine")
+_st2 = json.loads(run("render_promo.py", "--audio", str(_vo), "--transcript", _ptr, "--promo", write("lastscene.json", {"scenes": [{"type": "pile", "say": "Meet the agent", "data": {"label": "B"}}, {"type": "pile", "say": "at every gate", "data": {"label": "C"}}]}), "--check").stdout)
+expect(_st2["scene_times"][-1]["to"] > 11.5 and abs(_st2["scene_times"][-1]["seconds"] - (_st2["scene_times"][-1]["to"] - _st2["scene_times"][-1]["from"])) < 0.15, f"the last scene's length includes the closing picture: {_st2['scene_times'][-1]}")
+
+# promo captions: written numbers split by speech recognition are put back together; thin and repetitive scene plans are flagged
+_jw = _pm2.join_numbers([{"word": w, "start": i * 0.3, "end": i * 0.3 + 0.2} for i, w in enumerate(["has", "4", ",200", "panels", "saves", "20", "%", "on", "More", "than", "3", ",000", "homes.", "Book", "in", "10", "minutes."])])
+expect([x["word"] for x in _jw] == ["has", "4,200", "panels", "saves", "20%", "on", "More", "than", "3,000", "homes.", "Book", "in", "10", "minutes."], f"split numbers are joined: {[x['word'] for x in _jw]}")
+expect(abs(_jw[1]["start"] - 0.3) < 1e-9 and abs(_jw[1]["end"] - 0.8) < 1e-9, "a joined number keeps the first piece's start and the last piece's end")
+expect(_pm2.join_numbers([{"word": ",200", "start": 0, "end": 1}])[0]["word"] == ",200", "a piece with no number before it is left alone")
+_ow = _ps.content_warnings({"type": "outcomes", "data": {"rows": [{"from": "Power from your share", "to": "Credit on your bill"}]}}, "S")
+expect(any("one row looks thin" in w for w in _ow), f"a one-row outcomes scene is flagged as thin: {_ow}")
+_rw = []
+_ps.resolve({"scenes": [{"type": "outcomes", "say": w, "data": {"rows": [{"from": "A", "to": "B"}, {"from": "C", "to": "D"}]}} for w in ("Meet", "the", "agent", "that")]}, [{"word": w, "start": 1.0 * i, "end": 1.0 * i + 0.4} for i, w in enumerate("Meet the agent that delivers, with a human at every gate.".split())], 12.0, [], _rw, _fp)
+expect(any("repetitive" in w for w in _rw), f"four scenes of the same type are flagged as repetitive: {_rw}")
 
 if problems:
     print("FAIL")

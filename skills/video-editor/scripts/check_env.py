@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Check that this machine can run the video-editor skill, and say exactly what to fix.
 
-Usage: check_env.py [--need long|shorts|all] [--motion]   (default: all)
+Usage: check_env.py [--need long|shorts|all] [--motion] [--voice]   (default: all)
 
 Reports ffmpeg/ffprobe, the libass `subtitles` filter (burned-in captions) and libx264/aac encoders,
 a transcriber (faster-whisper, whisper.cpp or the openai-whisper CLI), face tracking (OpenCV) for
 9:16 reframing, the bundled brand fonts, and a hardware hint. With --motion the graphics layer (Node.js 22+ and
-HyperFrames) is required too, as the explainer style needs it. Read-only; installs nothing.
+HyperFrames) is required too, as the explainer style needs it. With --voice, HeyGen's `heygen` tool must be installed
+and signed in (a promo's voiceover is made with it). Read-only; installs nothing.
 Prints JSON, including `install_plan`: one ordered list of what is missing, with the command for each, so the agent can
 show the user a single list, ask once, and on a yes run it. Exit 0 when everything needed is present, 1 otherwise.
 """
@@ -90,6 +91,11 @@ def install_hint(what):
     return ""
 
 
+def find_heygen_path():
+    from promo_voice import find_heygen
+    return find_heygen() or "not found"
+
+
 def node_hint():
     system = platform.system()
     if system == "Darwin":
@@ -99,7 +105,7 @@ def node_hint():
     return None  # on Linux a distro's package is often older than 22, so there is no one command to run for the user
 
 
-def install_plan(checks, need, motion):
+def install_plan(checks, need, motion=False):
     """The steps that would make every blocking check pass, in the order to run them.
 
     Each step: item, why, size, command, and `who`: "skill" (the agent runs it after the user agrees) or "user" (no safe
@@ -122,6 +128,13 @@ def install_plan(checks, need, motion):
         plan.append({"item": "Python packages (speech recognition" + ("" if need == "long" else ", face tracking") + ")",
                      "why": "transcription" + ("" if need == "long" else " and keeping the speaker in frame"), "size": "about 1 GB, plus a 0.5 GB speech model on first use",
                      "command": f"{py} {scripts / 'setup_env.py'}{flag}", "who": "skill"})
+    if "heygen (voiceover)" in bad:
+        plan.append({"item": "HeyGen's command-line tool (heygen)", "why": "makes the promo's voiceover", "size": "about 20 MB",
+                     "command": "read https://static.heygen.ai/cli/install.sh, then run: curl -fsSL https://static.heygen.ai/cli/install.sh | bash   (Linux and macOS; on Windows use WSL)",
+                     "who": "user"})
+    if "heygen signed in" in bad:
+        plan.append({"item": "Sign in to HeyGen with the team account", "why": "the voice is paid from the plan's credits", "size": "none",
+                     "command": "heygen auth login --oauth   (opens a browser)", "who": "user", "needs": "heygen installed" if "heygen (voiceover)" in bad else None})
     if "motion graphics" in bad:
         plan.append({"item": "HyperFrames graphics layer", "why": "animated scenes and cards", "size": "about 300 MB",
                      "command": f"{py} {scripts / 'render_motion.py'} --setup", "who": "skill", "needs": "Node.js 22 or newer"})
@@ -131,6 +144,7 @@ def install_plan(checks, need, motion):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--need", choices=["long", "shorts", "all"], default="all")
+    ap.add_argument("--voice", action="store_true", help="HeyGen's `heygen` tool is needed too (to make a promo's voiceover)")
     ap.add_argument("--motion", action="store_true", help="the graphics layer is needed too (the explainer style, or motion cards)")
     a = ap.parse_args()
 
@@ -169,6 +183,13 @@ def main():
     add("motion graphics" if a.motion else "motion graphics (optional)", ms["ready"],
         ms["detail"] if ms["ready"] else ("not installed" if a.motion else "not installed: built-in ffmpeg cards are used"),
         ms["fix"], required=a.motion)
+
+    if a.voice:
+        from promo_voice import status as voice_status
+        vs = voice_status()
+        add("heygen (voiceover)", vs["installed"], find_heygen_path(), "install HeyGen's tool (Linux and macOS; use WSL on Windows)")
+        add("heygen signed in", vs.get("signed_in"), f"{vs.get('account')} ({vs.get('plan')}, {vs.get('credits_left')} credits)" if vs.get("signed_in") else "not signed in",
+            "heygen auth login --oauth", required=True)
 
     fonts = SKILL_DIR / "assets" / "brand" / "fonts"
     missing = [f for f in ("Poppins-Regular.ttf", "Poppins-Bold.ttf") if not (fonts / f).is_file()]

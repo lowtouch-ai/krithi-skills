@@ -69,6 +69,11 @@
       "piece_preset": "ultrafast"
     }
   },
+  "voice": {
+    "voice_id": "83548de556df48ba8c09c42a57c51d85",
+    "model": "heygen-voice-1-turbo",
+    "language": "en"
+  },
   "glossary": [
     "lowtouch.ai",
     "Krithi"
