@@ -556,7 +556,13 @@ Validation evidence in `~/.krithi/validate-pr-artifacts/`, clones and worktrees 
 
 ## status-bar
 
-Installs a permanent status line, in this order: repo (project folder) name, branch, PR number (or `no-pr`), model, context as `ctx 84K (42%)`. The percent is of a 200k token budget and is not capped, so 300K shows `150%`. In Codex it uses the experimental **Custom status line**: the installer enables `tui_extensions_statusline` in `~/.codex/config.toml` and registers a small local MCP provider (`codex mcp add status-bar -- ...`) that Codex polls for the footer; you then restart Codex and pick it once in the UI: `/statusline` → **Choose a status line provider** → **Status bar** (required, one time). `--mode builtin` instead sets Codex's built-in `tui.status_line` items (context is then a percent of the model's own window). In Claude Code (`--host claude`) it sets `statusLine` in `~/.claude/settings.json` to a small script with the same output. It backs up the config file first and changes only the status-line keys; `--uninstall` removes them. It needs Python 3; the PR number needs the `gh` CLI. Details: [`SKILL.md`](skills/status-bar/SKILL.md).
+Adds a permanent status line to the bottom of the screen: repo (project folder) name, branch, PR number (or `no-pr`), model, and context used, for example `website · main · #25 · GPT-6-Sol · ctx 84K (42%)`. The context percent is of a 200k token budget and is not capped, so 300K shows `150%` (green, yellow from 80%, red from 100%). The PR number is looked up in the background, so it can show `no-pr` for a few seconds after the first render. Details: [`SKILL.md`](skills/status-bar/SKILL.md).
+
+### Before you start
+
+- **Codex with the "Custom status line" experiment.** This is the only way Codex can show tokens against a 200k budget. Codex's built-in items cannot (see "Built-in items only" below).
+- **Python 3** (`python3`, or `python` on Windows) and **git**. The PR number also needs the **`gh` CLI**, logged in (`gh auth status`).
+- **Run everything in the same environment Codex runs in.** Windows and WSL have separate `~/.codex` folders, so a setup done in one does not apply to Codex in the other.
 
 ### Install
 
@@ -564,19 +570,60 @@ Installs a permanent status line, in this order: repo (project folder) name, bra
 $skill-installer install https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/status-bar
 ```
 
-### Test
+Restart Codex so it picks up the new skill.
 
-Restart Codex, open it in a repository and run:
+### Set up in Codex
+
+1. Open Codex in any repository and run:
+
+   ```
+   $status-bar
+   ```
+
+   Codex runs the skill's installer. It backs up `~/.codex/config.toml` (to `config.toml.bak`), turns on `tui_extensions_statusline` there, and registers a small local provider with `codex mcp add status-bar -- ...`. Codex may ask you to approve these steps because they write outside your project.
+
+   If the approval is refused, or `codex` is not on the PATH inside Codex, run it yourself in a terminal in the same environment (use `python` on Windows):
+
+   ```
+   python3 ~/.codex/skills/status-bar/scripts/install.py
+   ```
+
+   If it prints a `codex mcp add status-bar -- ...` command instead of running it, copy and run that command too.
+
+2. Restart Codex.
+3. Type `/statusline`. The menu offers to choose a status line provider or to create a custom one. Pick **Choose a status line provider**, not the custom option.
+4. In the provider list, select **Status bar**. The list also has **Default status line**; leave that for later (see below).
+
+The bar appears in the footer. You only do steps 3 and 4 once; the choice is remembered.
+
+### Switch back, or use built-in items only
+
+- **Back to Codex's normal footer:** `/statusline` → **Choose a status line provider** → **Default status line**. Nothing is uninstalled, so you can switch to **Status bar** again at any time.
+- **Built-in items only:** `python3 ~/.codex/skills/status-bar/scripts/install.py --mode builtin` sets Codex's own `tui.status_line` items (project name, branch, PR number, model, context). This needs no provider, but the context is a percent of the model's own window, not of 200k.
+
+### Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| **Status bar** is not in the provider list | Open `/experimental`, turn on **Custom status line**, restart Codex, then try `/statusline` again. Check that `codex mcp list` shows `status-bar`. |
+| The footer shows an error, or stops updating | Codex stops polling after an error or a timeout. Open `/statusline` and select **Status bar** again. |
+| The bar still shows an old percent after updating the skill | Codex runs the file registered with `codex mcp add`. Update the files at that path, then quit and reopen Codex. `codex mcp list` shows the path. |
+| PR shows `no-pr` but a PR exists | `gh` must be installed and logged in, and the branch must have an open PR. Give it a few seconds after the first render. |
+| Repo shows only a folder name | Expected: the repo name is the project folder, not `owner/repo`. |
+
+### Set up in Claude Code
+
+Claude Code uses a status-line command instead of a provider. Copy the folder to `~/.claude/skills/status-bar`, then run:
 
 ```
-$status-bar
+python3 ~/.claude/skills/status-bar/scripts/install.py --host claude
 ```
 
-Restart Codex, then open `/statusline` → **Choose a status line provider** → **Status bar**. The skill requires this one-time selection in the Codex UI; it cannot be done by the installer. In Claude Code, copy the folder to `~/.claude/skills/status-bar` and ask it to set up the status bar.
+(or ask Claude Code to set up the status bar). It sets `statusLine` in `~/.claude/settings.json` to the skill's `statusbar.py`, which prints `owner/repo · branch · #PR or no-pr · model · ctx 84K (42%)`. Restart Claude Code. The installer saves `settings.json.bak` first and only changes the `statusLine` key.
 
 ### Uninstall
 
-Run the installer's uninstall first, in the same environment Codex runs in. It restores the status line by removing the `tui_extensions_statusline` setting (or the built-in `status_line` in `--mode builtin`) from `~/.codex/config.toml` and runs `codex mcp remove status-bar`. Then delete the skill folder:
+Run the installer's uninstall first, in the same environment Codex runs in. It removes the `tui_extensions_statusline` setting (or the built-in `status_line` in `--mode builtin`) from `~/.codex/config.toml` and runs `codex mcp remove status-bar`. Then delete the skill folder:
 
 ```
 python3 ~/.codex/skills/status-bar/scripts/install.py --uninstall

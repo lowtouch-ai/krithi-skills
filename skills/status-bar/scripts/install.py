@@ -71,8 +71,9 @@ def codex(config, mode, uninstall):
     else:
         print("`codex` is not on PATH here. Run this where Codex runs:\n  " + shown)
     if not uninstall:
-        print("Next: restart Codex, then /statusline -> Choose a status line provider -> "
-              "'Status bar'. (If the feature does not apply, enable 'Custom status line' in /experimental.)")
+        print("Next: restart Codex, then /statusline -> Choose a status line provider "
+              "(not the custom option) -> 'Status bar'. "
+              "(If the feature does not apply, enable 'Custom status line' in /experimental.)")
 
 
 def claude(path, uninstall):
