@@ -196,8 +196,8 @@ def check(clips, sents, analysis, levels=None, tx_words=None, unreliable=(), lim
                 else:
                     edge_notes.append("sound is already going at the clip's start; check the first word by eye")
         raw = end - start
-        trimmed = pause_seconds(analysis, start, end) if c.get("trim_pauses", True) else 0.0
-        eff = raw - trimmed
+        # the length the viewer gets: the clip minus its dead-air pauses and filler sounds, exactly as the render keeps it
+        eff = sum(k["end"] - k["start"] for k in clip_keep({**c, "start": start, "end": end}, analysis)) if analysis else raw
         text = " ".join(by_id[k]["text"] for k in range(a, b + 1) if k in by_id)
 
         if eff < hard_min or eff > hard_max:

@@ -8,7 +8,7 @@ How to turn `analysis.json` and `transcript.md` into a cut list. The scripts fin
 2. **Dead air.** The rule is: **cut every pause, dead_stretch, lead_in and tail_out candidate**, however short (they are all at least 0.7 s of nothing). Take the candidate's `cut` span as given. It is placed inside the longest truly quiet stretch of the audio, with about 0.15 s of room on each side, so a word is not clipped even when Whisper's word time ends early. If a gap has a loud burst in the middle, only the quiet part is a candidate and the rest stays. Skip a candidate only when it is `keep_suggested` (see below) or it is one of the exceptions in "What to keep".
 3. **False starts and retakes.** An abandoned sentence plus its restart ("so what I wanted to... let me rephrase"). Keep the clean take, usually the last, and cut the restart cue with the botched one. Never keep a take that trails off.
 4. **Spoken notes to the editor or each other** ("cut that", "let's do that again", "can you see my screen?").
-5. **Long filler runs.** A string of "um, so, yeah, okay" that is dead air in speech form. Isolated fillers stay: cutting them makes a visible jump.
+5. **Filler sounds.** "Um" and "uh" are cut by default, one at a time (`apply_fillers.py` for the long video; shorts do it themselves), unless the user wants them kept. Only the ones the audio backs up are cut, each from the quiet moment before it to the quiet moment after it, so the join falls where the voice dips. A string of "so, yeah, okay" that is dead air in speech form is a cut for you to propose; words like "so" and "like" are speech and stay.
 
 ## What to keep
 

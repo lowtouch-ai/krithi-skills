@@ -88,11 +88,15 @@ def validate(cl, transcript=None, levels=None):
         ):
             warnings.append(f"cuts[{i}] ({hms(c['start'])} to {hms(c['end'])}) overlaps kept video")
 
-    # no boundary inside a word
+    # no boundary inside a word. A filler cut is exempt: align_fillers.py placed it from the audio (clear of every aligned word),
+    # and a word's time in the transcript is only approximate, so the filler's neighbour can run a few ms past where the transcript ends it.
     if transcript is not None:
         ws = words_of(transcript)
+        f_edges = [c[f] for c in cuts if "filler" in (str(c.get("kind", "")) + str(c.get("reason", ""))).lower() for f in ("start", "end")]
         for k in clean:
             for edge, name in ((k["start"], "starts"), (k["end"], "ends")):
+                if any(abs(edge - x) <= TOL for x in f_edges):
+                    continue
                 for w in ws:
                     if w["start"] + TOL < edge < w["end"] - TOL:
                         errors.append(
@@ -101,7 +105,11 @@ def validate(cl, transcript=None, levels=None):
                         break
 
     if levels is not None:
+        filler_edges = [c[f] for c in cuts if "filler" in (str(c.get("kind", "")) + str(c.get("reason", ""))).lower() for f in ("start", "end")]  # already checked by ear
+        near_filler = lambda t: any(abs(t - x) <= TOL for x in filler_edges)
         for k in clean:
+            if near_filler(k["start"]) or near_filler(k["end"]):
+                continue
             if k["start"] > TOL and levels.loud(k["start"] - 0.08):
                 warnings.append(f"a kept range starts at {hms(k['start'])} with sound still going just before it; the cut may clip a word")
             if dur and k["end"] < dur - TOL and levels.loud(k["end"] + 0.03):
