@@ -1,226 +1,152 @@
 # Layout and component conventions
 
-Structure and spacing for the app. Colors, type and shape are in `guidelines.md`. These are the
-patterns already in use. Follow them for new screens, and match them when fixing existing ones. Do
-not invent a parallel pattern.
+Structural and behavioural conventions for application screens (dashboards, admin and workflow
+tools). They are about how screens are organized and how they behave, not how they look. Numbers
+are good defaults. If the project already has components or patterns for any of these, **reuse
+those instead** and keep their numbers.
 
 ## 1. App shell
 
-One fixed row with no page scroll at shell level:
-
-```
-<div class="flex h-screen overflow-hidden">
-  <Sidebar />            <!-- w-16, full height -->
-  <main class="flex-1 overflow-y-auto min-w-0">
-    <TopBar />           <!-- sticky top-0 z-20, 45px tall -->
-    {page content}
-  </main>
-</div>
-```
-
-- **Sidebar:** fixed `w-16` icon rail, always visible, desktop-first. It never expands on hover,
-  collapses, or turns into a hamburger. Items are `w-10 h-10 rounded-xl` icon buttons; the active
-  one uses the green pairing. Hover shows a tooltip beside the icon, never inline text.
-  Clicking a link swaps its icon for a spinning loader until the route changes, and blocks a second
-  click on the same link meanwhile. Keep both if you rewrite it.
-- **TopBar:** 45px (`px-5 py-2.5`, `backdrop-blur-md`). Left to right: page title, divider, status
-  pill and quick actions, spacer, workspace switcher, optional period picker, theme toggle,
-  notifications. Dropdown panels use `absolute right-0 top-full mt-1.5 z-50 rounded-xl shadow-xl`.
-- Fixed-height pages size themselves with `style={{ height: 'calc(100vh - 45px)' }}`.
-- The page title is a static lookup by route, with `"Dashboard"` as fallback. **Add a title entry
-  for every new route** or it will show "Dashboard".
-- There is no breadcrumb in the shell today. The intended standard, when built, is a trail of the
-  open drawer stack (for example `Deals / Acme / Follow-up call`) under the TopBar, in `text-sm`
-  secondary text, present on every page.
+- One fixed shell: a navigation area, a top bar, and a main region that scrolls on its own.
+  Navigation and top bar stay put while the page content moves.
+- Keep a single, fixed navigation pattern. Do not mix a collapsing sidebar, a hover-expanding rail
+  and a hamburger menu in one product. Pick one and keep it stable between pages.
+- Icon-only navigation shows a tooltip on hover and keyboard focus, and has accessible names.
+- Show pending feedback on a navigation click (a spinner on the clicked item), and ignore repeat
+  clicks while the route is changing, so a double click cannot start two navigations.
+- The top bar shows the page title and global actions. **Every route has a title entry.** A route
+  that is missing one will show a generic fallback.
+- Pages that fill the screen size themselves from the top bar height, not from guesses.
 
 ## 2. Page containers (pick one)
 
-| Pattern | Use when | Shape |
-|---|---|---|
-| Scrollable page | The whole page scrolls (overview, tables, reports) | `p-5 min-h-screen`, add `space-y-4` for stacked sections |
-| Fixed-height page | The page owns its own scroll regions (boards, settings) | `flex flex-col` plus `height: calc(100vh - 45px)`; toolbar `px-5 pt-5 pb-4` |
+| Pattern | Use when |
+|---|---|
+| Scrollable page | The whole page scrolls (overview, tables, reports). Standard padding, stacked sections with consistent vertical spacing. |
+| Fixed-height page | The page owns its own scroll regions (boards, settings with tabs). Flex column sized to the viewport; inner regions scroll. |
 
-Standard padding is `p-5`.
+Use one standard page padding everywhere.
 
-## 3. View types
+## 3. Views for lists of records
 
-- **Kanban** for work that moves through stages (drag and drop with dnd-kit).
-- **Table** for browsable records, with "Load more".
-- Do not introduce a third list view without a strong reason and agreement.
+- **Table** for browsing and scanning records. **Board (Kanban)** for work that moves through
+  stages. Do not introduce a third list view without a strong reason.
+- Lists share one **search toolbar**: a prominent search field with a clear button when it has
+  text, filters beside it, primary actions as buttons (icon plus label, label hidden on small
+  screens), and a count line below showing the result count and applied filters.
+- Filters make their applied state visible (a changed style when not at default), so a user can see
+  at a glance that a list is filtered.
 
-### Search toolbar (shared by every list page)
+### Tables
 
-Centered: `flex flex-col items-center gap-2`, inner row `flex items-center gap-3 w-full max-w-2xl`.
+- Header cells aligned with their content, with consistent cell padding.
+- Hide less important columns progressively as the screen narrows, rather than shrinking text.
+  A narrow trailing column holds row actions, with no header label.
+- Empty state: a centered icon and a short message that says what to do next.
+- Paginate known totals with a **"Load more (N remaining)"** control.
 
-- Search input `rounded-2xl pl-11 pr-10 py-3.5 text-base`, search icon absolute left, clear button
-  when non-empty, focus ring `shadow-[0_0_0_3px_rgba(192,96,248,0.12)]`.
-- Filters are native single-select `<select>`s, action buttons are pills (`rounded-full px-4 py-2`,
-  icon plus `<span class="hidden sm:inline">label</span>`).
-- A count line below (applied filters, result count), secondary text.
+### Boards
 
-### Filters
+- Fixed-width columns that scroll horizontally and never wrap. Cards use a smaller radius than
+  columns, and show a bounded number of lines of title text.
+- **Clamp long text to a few lines (`line-clamp`), do not truncate to a single line** where the
+  context matters.
+- Per-column "Load more" uses plain states: loading, a retry message on failure, and load more.
+  A column can fail independently of the board, so it needs its own retry state.
 
-There is no shared select component. The closest precedent is
-`appearance-none rounded-full border px-4 py-2 pr-8 text-sm font-medium`, which swaps to the green
-tint when a non-default filter is applied, so the active state is visible. Follow that idea, not an
-older `h-8 ... text-xs` variant. If you build a shared `FilterSelect`, make it the canonical one.
+## 4. Drawers (edit an existing record)
 
-## 4. Kanban board
+A side panel that slides in over the page. It is not a navigation.
 
-```
-<div class="flex-1 overflow-x-auto scrollbar-hide px-5 py-4">
-  <div class="flex gap-3 h-full" style="min-width: max-content"> <KanbanColumn />×N </div>
-</div>
-```
+- Structure: a **pinned header** (title and actions), a **scrolling body**, and a **pinned footer**
+  (actions). Only the body scrolls. The footer stays at the bottom even when the content is short.
+- **Does not close when the user clicks outside it.** Closing is always an explicit action, so work
+  in progress is not lost.
+- Full width on small screens, a fixed width from the small breakpoint up. Defaults: about 640px for
+  light content, 760px for logs and history, 900px for full edit forms.
+- **Required controls:**
+  - A close button in the header, with an accessible name.
+  - A **Cancel** button in the footer, separate from the close button. The close button never
+    stands in for Cancel.
+  - A **Save** button that submits the form.
+  - If delete is offered, **confirm it inline in the footer** ("Delete this item? Cancel / Yes,
+    delete") rather than opening another dialog. Use the `danger` role for the destructive button.
+- **Stacking.** Give every drawer a `zIndex` prop with a default, applied as an inline style. A
+  parent that opens a child passes `zIndex + 10`. Do not hardcode stacking classes in components, as
+  that breaks nesting.
 
-- Column: `w-72 flex-shrink-0 rounded-2xl border border-t-2` (top border colored per stage). Header
-  `px-3 pt-3 pb-2` with name, dot, count and total. Drop-hover adds a lavender ring. Columns never
-  wrap.
-- Card: `rounded-xl border px-3 py-2.5`. Titles use **`line-clamp-2`, never `truncate`**, so context
-  stays visible. Metadata rows below.
-- Per-column "Load more" uses plain strings: `Loading…`, `Couldn't load — tap to retry`,
-  `Load more`. It needs a retry state because one column can fail alone.
+## 5. Drawer or modal
 
-## 5. Table
-
-```
-<div class="bg-white dark:bg-lt-surface border rounded-2xl overflow-hidden shadow-lt-card">
-  <div class="overflow-x-auto"><table class="w-full"> thead border-b / tbody divide-y </table></div>
-  {empty state / Load more}
-</div>
-```
-
-- Header cells `px-4 py-3 text-left` (first column `px-5`). Hide less important columns on small
-  screens with `hidden sm:table-cell`, then `lg:`, `xl:`, `2xl:`. The trailing actions column is
-  `w-10` with no label.
-- Empty state: centered icon and message, `py-16`.
-- Table "Load more" is a pill:
-  `flex items-center gap-2 px-5 py-2.5 rounded-full border border-lt-lavender/30 bg-lt-lavender/10 text-sm text-lt-lavender`,
-  label `Load more (N remaining)`. Do not use it on a Kanban column, or the reverse.
-
-## 6. Cards and stat tiles
-
-Stat tile: `bg-white dark:bg-lt-surface border rounded-2xl p-5 flex flex-col gap-3 shadow-lt-card`,
-hover `hover:border-lt-lavender/40 hover:shadow-lt-card-hover`, an animated count-up value, and a
-`w-8 h-8 rounded-lg` colored icon badge. Do not chop content into identical cards when a table or
-list reads better.
-
-## 7. Drawers (edit an existing record)
-
-Right-side slide-in panels, never a full navigation.
-
-```
-<div class="fixed inset-0" style="z-index: {zIndex}">
-  {!noOverlay && <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" />}
-  <div class="absolute inset-y-0 right-0 flex flex-col w-full sm:w-[900px]
-              bg-lt-light-2 dark:bg-lt-dark border-l shadow-[-24px_0_60px_rgba(0,0,0,0.55)]
-              transform transition-transform duration-300 ease-out {visible ? 'translate-x-0' : 'translate-x-full'}">
-    <Header />  <!-- px-6 py-4, border-b, flex-shrink-0 -->
-    <Body />    <!-- flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5 -->
-    <Footer />  <!-- border-t, flex-shrink-0 -->
-  </div>
-</div>
-```
-
-- **Never closes on backdrop click** (no-overlay or `pointer-events-none` overlay, or
-  `e.stopPropagation()` on the panel).
-- Full width on mobile, fixed from `sm:`: 640px for small note drawers, 760px for audit or log
-  drawers, 900px for entity, task, activity and composer drawers (the default for new ones).
-- **Header and footer are pinned.** Only the body scrolls. The footer stays at the bottom even with
-  short content.
-- **Stacking:** every drawer takes `zIndex?: number`, always applied as inline
-  `style={{ zIndex }}`, **never a `z-[N]` class**. A parent opens a child with `zIndex={zIndex + 10}`.
-  Defaults: 40 base entity drawers, 45 activity and note, 50 task, touch point and composer, 55
-  audit and brief, 60 the deepest sub-drawers and modals.
-- **Required on every drawer:**
-  - A header close button: `w-8 h-8 flex items-center justify-center rounded-lg text-lt-ink-dim hover:bg-lt-ink/[0.06] transition-colors disabled:opacity-40`,
-    `aria-label="Close drawer"`, `<X size={16} />`.
-  - A footer **Cancel** that is separate from the close button:
-    `px-4 py-2.5 rounded-full text-sm border border-lt-ink-dim/20 bg-lt-ink/5 hover:bg-lt-ink/10`.
-  - A footer **Save**, `type="submit"`, `rounded-full`, in the green pairing.
-  - **Delete confirms inline in the footer** (a row reading `Delete this task? [Cancel] [Yes, delete]`),
-    never a second modal. The "Yes, delete" button and any error use `lt-accent` tokens, not `red-*`.
-
-## 8. Drawer or modal
-
-Decide by the operation, not by form size:
+Decide by the operation, not by how big the form is:
 
 | Operation | Container |
 |---|---|
 | Edit an existing record | **Drawer**, even if the form is short |
 | Create a new record with a few fields | Modal |
-| Confirm, delete, or a short rating input | Modal |
+| Confirm, delete, or a short input such as a rating | Modal |
 
-## 9. Modals (create and confirm)
+## 6. Modals
 
-```
-<div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-  <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" />
-  <div class="relative w-full max-w-3xl bg-white dark:bg-lt-surface border rounded-2xl
-              shadow-[0_24px_60px_rgba(0,0,0,0.6)] transform transition-all duration-200
-              {visible ? 'scale-100 opacity-100' : 'scale-95 opacity-0'}">
-    <Header />  <!-- px-6 py-4, border-b, title and a w-8 h-8 rounded-lg close button -->
-    <Body />
-  </div>
-</div>
-```
+- Centered dialog with a dimmed backdrop. It enters with a scale and fade, which tells it apart from
+  a drawer at a glance.
+- Does not close on a backdrop click. Has a close button in the header with an accessible name.
+- Focus moves into the dialog on open, is trapped inside, and returns to the trigger on close.
+- Keep it for creation and confirmation. Do not use a modal to edit an existing record.
 
-Scale-and-fade distinguishes a modal from a drawer. It also never closes on backdrop click, and it
-needs the same close button as a drawer.
+## 7. Overlay tiers
 
-## 10. Full-screen workspace
+Keep a small, fixed number of overlay tiers: menus and tooltips, then drawers, then modals, then a
+full-screen workspace for large tasks (a two-panel review, for example, that leaves the navigation
+usable). Do not add another tier. Define the stacking order once, and increment by a fixed step per
+nesting level.
 
-For a large two-panel task (source on one side, review on the other):
-`fixed inset-0 left-16 z-[100]`, so the icon sidebar stays usable. Panels stack on mobile and sit
-side by side from `lg:`. This is the top overlay tier. Do not add a fourth.
+## 8. Forms
 
-## 11. Forms
+- One shared field style (radius, padding, text size, border, focus ring, disabled state) used by
+  every field. Define it once per component or as a shared class.
+- Consistent vertical rhythm between fields. Primary fields can be wider than secondary ones in a
+  two-column row. Short related pairs (hour and minute) can share a row.
+- Use a shared date component for every date field, not a raw date input, so formatting and
+  keyboard behaviour match everywhere. Capture durations as separate hour and minute fields.
+- Label every field, show errors next to the field, and keep the user's input when validation fails.
+- Disable the submit button while saving and show progress.
 
-- Field: `w-full rounded-xl border px-4 py-3 text-base`, focus ring
-  `shadow-[0_0_0_3px_rgba(192,96,248,0.12)]`, `disabled:opacity-50`. Keep one shared constant per
-  component.
-- Vertical rhythm `space-y-5`. Two-column rows:
-  `grid grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(180px,0.75fr)] gap-3` (primary field
-  wider), or `grid grid-cols-2 gap-2` for short pairs.
-- Dates always use the shared `DateInput` component, never a raw `<input type="date">` (one
-  exception: the task-complete modal).
-- Durations are an hour field plus a minute field, never one minutes input.
+## 9. Feedback and alerts
 
-## 12. Alerts and feedback
+- Keep **one** feedback pattern per product. Use an inline alert block (`role="alert"`, rounded,
+  bordered, a leading icon, short text) mapped to the semantic roles in `guidelines.md`, or a toast
+  system if the project already has one. Do not mix both ad hoc, and do not add a new toast library
+  to a product that has none without agreement.
+- Confirm actions in the same words as the button that triggered them.
 
-There is no toast library and no shared alert component. Use an inline block:
-`role="alert" rounded-xl border px-4 py-3 text-sm flex items-start gap-2` with a leading
-`lucide-react` icon (16 to 17px) and the semantic token mapping from `guidelines.md`. Do not add a
-toast library or invent a new feedback pattern.
+## 10. Page recipes
 
-## 13. Page recipes
+- **Overview or dashboard:** a scrollable page of stacked rows. A row of stat tiles on top
+  (2 columns on small screens, 4 on large), a wide widget beside a feed, then paired smaller
+  widgets. Use flex, not grid, for a row with a fixed height, so the height behaves.
+- **Stat tile:** a surface with a label, a prominent value, an icon badge, and optional secondary
+  text. Do not chop all content into identical tiles when a table or list reads better.
+- **Settings:** a fixed-height page with a horizontal tab strip at the top and a scrolling content
+  area. Not a second sidebar.
+- **Reports:** a scrollable page with the selector and filters above the tabs (saved and generated),
+  and the result rendered only when it exists. Printing needs its own print stylesheet that hides
+  everything except the report.
 
-- **Overview:** `p-5 space-y-4 min-h-screen`. Row 1 `grid grid-cols-2 lg:grid-cols-4 gap-4` of stat
-  tiles. Row 2 `flex flex-col xl:flex-row gap-4 xl:h-[420px]` (use flex, not grid, so the fixed row
-  height behaves) with a wide widget (`flex-[3]`) and a feed (`flex-[2]`). Row 3
-  `grid grid-cols-1 xl:grid-cols-2 gap-4`.
-- **Settings:** fixed-height page with a horizontal tab strip in `flex-shrink-0 border-b px-6`
-  (not a sidebar) and a `flex-1 overflow-y-auto px-6 py-6` content area.
-- **Reports:** scrollable page; selector and filters above tabs (saved vs generated); the result
-  renders only when it exists. Printing uses a `@media print` block that hides everything except
-  the report root. A new printable surface needs its own block with the same shape.
+## 11. Breakpoints
 
-## 14. Breakpoints
+Use the framework's standard breakpoints and do not override them without a reason. Typical use:
+small (drawers become panels, button labels appear), large (form grids go two-column, panels sit side
+by side, more table columns), extra large (dashboard rows go side by side). Responsive behaviour is
+needed at the table, drawer and form level at least. Navigation can stay desktop-first if the product
+is.
 
-Stock Tailwind, no overrides. `sm` 640 (drawers become panels, button labels appear), `lg` 1024
-(form grids go two-column, workspace panels side by side, more table columns), `xl` 1280 (overview
-rows go side by side), `2xl` 1536 (last table column). Responsive support is at the table and drawer
-level. The sidebar and TopBar have no mobile variant.
+## 12. Common gaps to avoid
 
-## 15. Known gaps (do not copy, do not "fix" in passing)
+Do not copy these from existing code, and do not fix them in passing:
 
-Mention these if a task touches them, and fix them only when asked.
-
-1. Some routes are missing a page-title entry and show "Dashboard".
-2. No per-page agent indicator exists, only the workspace-wide status pill.
-3. No breadcrumb in the dashboard shell.
-4. No shared select, dropdown or filter component.
-5. No shared alert or toast, and many alerts use raw `red-*`, `emerald-*` or `amber-*` classes.
-6. Delete confirmations in some drawers use raw `red-*` classes.
-7. One banner style hardcodes hex values in global CSS instead of tokens.
-8. Glow and entrance animations ignore `prefers-reduced-motion`.
+1. A route with no page title entry.
+2. Hand-rolled filter controls that differ from page to page. Prefer one shared component.
+3. Alerts and delete buttons that use raw palette colors instead of semantic roles.
+4. Hardcoded color values in global CSS.
+5. Glow and entrance animations that ignore reduced motion.
+6. A drawer without a Cancel, or one that closes when the backdrop is clicked.

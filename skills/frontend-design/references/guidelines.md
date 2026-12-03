@@ -1,136 +1,95 @@
-# Visual guidelines
+# Visual and accessibility guidelines
 
-Rules for color, type, shape, motion and accessibility in the app UI. Structure and spacing are in
-`layout.md`. Where the project's own `tailwind.config.ts` and `app/globals.css` are available, they
-are the final authority for token values; the table below mirrors them so the skill works without
-those files.
+Brand-neutral rules that apply to any interface. They do not choose a palette, typeface or visual
+style. That comes from the project's own design system, or, if there is none, from the design plan
+made with `design-method.md`. These rules decide how that identity is applied: tokens, themes,
+type scale, contrast, shape, motion and copy.
 
-## 1. Theme
+**If the project already has a design system** (a Tailwind config, a tokens file, a component
+library, a style guide), read it first and follow it. Its colors, fonts and components win over
+anything here.
 
-- The app is **light-first** with a full dark theme (`darkMode: 'class'`), toggled by the user.
-- **Every color usage needs both a light and a dark state.** There are no dark-only screens.
-- Reference colors by token (`lt-*`) and never by hex in a component, so a palette change is a
-  one-file edit.
-- The palette has **no red, and nothing outside the table below.** Do not add `red-*`, `emerald-*`,
-  `amber-*` or any other Tailwind color for new UI.
+## 1. Tokens, not literals
 
-## 2. Color tokens
+- Define colors, spacing, radii, shadows and fonts once, as named tokens (CSS variables, a Tailwind
+  theme, a tokens file). Components reference tokens and never raw hex or pixel values for color.
+  A palette change should then be a one-file edit.
+- Use roles, not appearances, for names: `surface`, `text-muted`, `accent`, `danger`, not `blue-500`.
+- Do not add a new color to a component. Add it to the palette first, with a role, or reuse one.
 
-| Token | Hex | Use |
-|---|---|---|
-| `lt-light` | `#f4f2ff` | Light page background |
-| `lt-light-2` | `#ffffff` | Light card or surface fill |
-| `lt-dark` | `#041250` | Dark page background |
-| `lt-surface` | `#0f1e66` | Dark card or surface fill |
-| `lt-purple` | `#1a2878` | Dark secondary surface (nested panels, table header) |
-| `lt-accent` (`lt-amber` is an old alias, do not use) | `#f031d0` | Primary accent (magenta): CTAs, active states, links, and **danger** |
-| `lt-pink` | `#f580e8` | Lighter accent: hover and soft states |
-| `lt-lavender` | `#c060f8` | Secondary accent (purple): icon gradients, tertiary highlights, **warning** |
-| `lt-green` | `#7FFF00` | Success, positive states, callouts, focus rings (dark theme) |
-| `lt-ink` | `#0a0d30` | Light-theme body text |
-| `lt-ink-dim` | `#2a2858` | Light-theme secondary text |
-| `lt-text` | `#f0e8ff` | Dark-theme body text |
-| `lt-border-light` | `#e5e0f8` | Light-theme borders |
-| `lt-border-dark` | `#1c2b85` | Dark-theme borders |
+## 2. Light and dark themes
 
-### Standard pairings (do not regress)
+- If the product supports themes, **every color usage has both a light and a dark state.** There are
+  no screens that work in only one. Check both before handing work back.
+- Pair surface and text tokens so contrast holds in both themes. A bright accent that works as text
+  on dark often fails on white. Use a darker variant of it in the light theme rather than reusing it.
+- Switching theme should not flash the wrong colors on load.
 
-- Page: `bg-lt-light dark:bg-lt-dark`
-- Card or surface: `bg-white dark:bg-lt-surface`
-- Body text: `text-lt-ink dark:text-lt-text`
-- Borders: `border-lt-border-light dark:border-white/[0.08]`
+## 3. Semantic color
 
-### The green pairing
+Give meaning a role, and use that role everywhere:
 
-`lt-green` fails text contrast on white. The app therefore uses `green-700` in the light theme and
-`lt-green` in the dark theme, together, for the Save button, the active sidebar item, and the
-status pill:
-
-```
-text-green-700 dark:text-lt-green  bg-green-700/10 dark:bg-lt-green/10  border-green-700/30 dark:border-lt-green/30
-```
-
-This is the one approved use of a non-`lt-*` color. Reuse it as is. Do not force `lt-green` into the
-light theme, and do not apply the same trick to any other color.
-
-### Semantic colors (alerts, callouts, destructive actions)
-
-| Meaning | Use |
+| Meaning | Role |
 |---|---|
-| Success | `lt-green` tokens, or the green pairing above in light theme |
-| Warning | `bg-lt-lavender/10 border-lt-lavender/30 text-lt-lavender` |
-| Error or destructive | `bg-lt-accent/10 border-lt-accent/30 text-lt-accent` |
+| Success, positive | `success` |
+| Warning, needs attention | `warning` |
+| Error, destructive | `danger` |
+| Information, neutral emphasis | `info` or the accent |
 
-Older screens use `red-*`, `emerald-*` and `amber-*`. That is drift. Do not copy it into new code.
-When you touch an old alert, migrate it to this mapping.
+Meaning is never carried by color alone. Pair color with an icon, a label or text. Do not use raw
+palette names (`red-500`, `green-400`) in components for these roles.
 
-## 3. Typography
+## 4. Typography
 
-- Font: **Poppins** (`font-sans`, set once on `<body>`; do not set it per component). Monospace:
-  JetBrains Mono (`font-mono`). Do not introduce another family.
-- Minimum sizes: **body 16px** (`text-base`), **labels, captions and metadata 14px** (`text-sm`).
-  12px is acceptable only for legal or footer text. Do not shrink text to fit a design.
-- If the text explains a feature, gives an instruction, or drives an action, it is 16px or larger.
-  If it is decorative or supplementary, 14px is acceptable.
-- Line height: 1.5 or more for body text, 1.6 for 14px text, 1.1 to 1.2 for large headlines.
-- Weights: headlines bold (700), card headlines bold, button text bold, body regular (400),
-  small text regular or medium (500).
-- Line length: 50 to 75 characters. Body blocks max 700px.
-- On small screens do not scale text proportionally. Headlines may shrink 30 to 40 percent, body at
-  most 10 percent and never below 16px, small text not below 14px. Tap targets are at least
-  44 by 44px.
-- Some existing screens use `text-xs` for counts and metadata. That is below the minimum. Use
-  `text-sm` in new work.
+- A clear scale with named steps (for example caption, body, subheading, heading, display), defined
+  once. Use one family or two that are clearly distinct.
+- Minimum sizes: **body 16px**, **labels, captions and metadata 14px**. Use 12px only for legal or
+  footer text. Do not shrink text to make a design fit. Reflow the layout instead.
+- Text that explains something, gives an instruction or drives an action is 16px or larger.
+- Line height: 1.5 or more for body, 1.6 for small text, 1.1 to 1.2 for large headlines.
+- Weights: headings bold, body regular, small text regular or medium.
+- Line length 50 to 75 characters, and body blocks no wider than about 700px.
+- On small screens do not scale proportionally. Headlines can shrink a lot, body at most 10 percent
+  and never below 16px, small text not below 14px. Tap targets are at least 44 by 44px.
 
-## 4. Contrast and accessibility (WCAG 2.1 AA, every component)
+## 5. Contrast and accessibility (WCAG 2.1 AA)
 
-- Normal text under 24px: **4.5:1**. Large or bold text (18.67px bold or 24px): **3:1**.
-- Interactive elements (focus rings, control borders): **3:1**.
-- `lt-accent` and `lt-green` are bright. Check contrast against the actual background, in both
-  themes, before using them as text. They are safe as fills, borders and icons more often than as
-  text.
-- Every control has a visible keyboard focus state. Icon-only buttons have an `aria-label`.
-  Alerts use `role="alert"`.
-- Respect `prefers-reduced-motion` for any new animation. Existing glow and entrance animations do
-  not, which is a known gap; do not extend it.
+- Normal text: **4.5:1** against its background. Large text (24px, or 18.67px bold): **3:1**.
+  Interactive elements (control borders, focus rings, icons that carry meaning): **3:1**.
+- Check contrast on the real background in every theme and state (hover, disabled, selected).
+- Every interactive element has a **visible keyboard focus** state and a sensible tab order.
+- Icon-only buttons have an accessible name (`aria-label`). Form fields have labels. Images have
+  alt text, or empty alt if decorative.
+- Status messages use `role="alert"` or `aria-live`. Dialogs trap focus, return it on close, and have
+  a labelled title.
+- Respect `prefers-reduced-motion`.
+- Layouts work responsively down to a phone width, and nothing needs horizontal scrolling except
+  tables and boards that scroll on purpose.
 
-## 5. Shape, elevation, icons
+## 6. Shape and elevation
 
-| Radius | Use |
-|---|---|
-| `rounded-full` | Pills, buttons, badges, avatars, toggles (the most common) |
-| `rounded-2xl` | Cards, table wrappers, drawer and modal panels, Kanban columns |
-| `rounded-xl` | Inputs, Kanban cards, small containers, alerts |
-| `rounded-lg` | Icon-only buttons (close, and so on) |
+- Use a small, fixed set of radii with a clear hierarchy, for example: full-round for pills,
+  buttons and avatars; large for cards and panels; medium for inputs and small containers; small for
+  icon buttons. Do not give every element the same radius.
+- Elevation grows with depth: resting surface, hover, menus, then drawers and modals. Define the
+  shadows as tokens. Do not use a different ad-hoc shadow on each card.
+- Icons come from one set, in a small set of sizes (inline, toolbar, navigation), with a consistent
+  stroke weight.
 
-Elevation grows with depth: `shadow-lt-card` (resting), `shadow-lt-card-hover` (hover),
-`shadow-lt-dropdown` (menus), then the bespoke drawer and modal shadows in `layout.md`. The `lt-*`
-shadows are navy-tinted. Do not replace them with generic gray shadows.
+## 7. Motion
 
-Icons: `lucide-react` only, sized by the `size` prop. 12 to 13px inline or in pills, 15 to 17px in
-toolbars and search, 20px in navigation (`strokeWidth={1.75}`).
-
-## 6. Motion
-
-- Motion answers a user action (opening, moving, confirming). Do not add decorative entrance
-  animations.
-- Drawers slide in over 300ms `ease-out`. Modals scale and fade over 200ms. The theme toggle
-  crossfades over 250ms.
-- Existing named effects, reuse rather than reinvent: `deal-moved` (green glow, 3s), `task-moved`
-  (violet glow, 3s), `task-status-changed` (blue glow, 2s), `stat-animate` (fade up 0.4s).
-- Color-in-motion is an accent, never a substitute for text feedback.
-
-## 7. Brand mark
-
-- The logo is a raster asset (`/logo.png`), shown in the sidebar at 32 by 32px. Do not redraw it as
-  inline SVG or text.
-- In text form the name is "lowtouch" in white (or ink on light) and ".ai" in magenta.
-- Print and PDF documents, marketing pages and article graphics follow a separate dark-only
-  navy, magenta and green document style. It does not apply to app screens. Do not mix the two.
+- Motion answers a user action (opening, moving, confirming) or draws attention to a real change.
+  Do not add decorative entrance animations to every section or hover effects to every card.
+- Typical timings: drawers and sheets 250 to 300ms ease-out, modals 150 to 200ms scale and fade,
+  theme crossfade about 250ms.
+- Color in motion (a glow on a moved item) is an accent, never the only feedback.
+- Always provide a reduced-motion alternative.
 
 ## 8. Copy
 
-- Sentence case. Active voice. A button says what it does ("Save changes", not "Submit"), and the
-  same action keeps the same name through the whole flow.
+- Sentence case and active voice. A button says what it does ("Save changes", not "Submit"), and the
+  same action keeps the same name through the whole flow (the "Publish" button leads to a
+  "Published" message).
+- Name things by what users understand, not how the system is built.
 - Errors say what went wrong and how to fix it, and do not apologize. Empty states invite an action.
-- No em dashes in new interface text. Use commas, periods, colons or parentheses. (The existing Kanban retry string contains one; leave it as is.)
+- Avoid em dashes in interface text. Use commas, periods, colons or parentheses.

@@ -1,17 +1,17 @@
-# Design method (base)
+# Design method
 
-This file holds the complete text of the `frontend-design` skill (Apache License 2.0, see
-`LICENSE-frontend-design.txt` in this folder). It is the **method** for thinking about a design:
-hierarchy, typography, restraint, copy, and a plan-review-build-critique loop.
+This file holds the complete text of the `frontend-design` skill from Claude Code
+(`frontend-design:frontend-design`, Apache License 2.0, see `LICENSE-frontend-design.txt` in this
+folder). It is the **method**: how to ground a design in its subject, make deliberate choices,
+plan, critique, and write interface copy.
 
-**Precedence.** The text below tells you to make distinctive, risky choices of palette, type and
-layout. In this product the visual identity is already decided, so where this text conflicts with
-`guidelines.md` or `layout.md`, **those files win.** Use this method for how a screen is organized,
-what it says, and how to critique it. Do not use it to invent a new palette, typeface, radius scale
-or page structure. The "brief" it refers to is the existing design system.
+**How it fits with the rest of this skill.** Use this method for the visual character and the
+reasoning. Use `guidelines.md` and `layout.md` for how screens are built and how they behave. If the
+project already has a design system, its tokens and components are the choices: the method then
+decides how to apply them well, not whether to replace them. Where there is no design system, make
+the deliberate choices this method asks for and define them as tokens.
 
 ---
-
 
 # Frontend Design
 

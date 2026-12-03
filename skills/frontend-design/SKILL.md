@@ -1,71 +1,78 @@
 ---
 name: frontend-design
-description: Design new screens and fix UI issues in our app so they match the front-end design we already use, its tokens, components, and layout conventions, instead of generic design rules. Covers the app shell, page containers, Kanban and table views, drawers and modals, forms, alerts, light and dark themes, typography minimums and WCAG AA. Combines our design guidelines with the frontend-design method (plan, review, build, critique). Use when asked to design, build, restyle or review a screen, page, drawer, modal, form or component, or to fix a layout, spacing, color, contrast, theme or responsive problem in existing UI.
+description: Design new screens and fix UI issues in web applications with distinctive, intentional visual design plus solid conventions for structure, behaviour and accessibility. Combines the standard frontend-design method (plan, review, build, critique, writing) with our guidelines for tokens, light and dark themes, type minimums, WCAG AA contrast, app shell, page containers, tables and boards, drawers and modals, forms and feedback. Brand-neutral: it follows the project's own design system and does not impose a palette or fonts. Use when asked to design, build, restyle or review a screen, page, drawer, modal, form or component, or to fix a layout, spacing, color, contrast, theme or responsive problem in existing UI.
 ---
 
 # Frontend design
 
-Build screens that look like they already belong to the app. The visual identity is decided: use the
-existing tokens, components and layout patterns. Use the design method only for how a screen is
-organized, what it says, and how it is critiqued.
+Two layers work together:
 
-`<skill-dir>` is the folder containing this file. Read the files in `references/` as needed:
+- **Method** (`references/design-method.md`): the standard `frontend-design` guidance. It covers how to
+  ground a design in its subject, make deliberate choices of palette, type and layout, plan before
+  building, critique the result, and write interface copy.
+- **Our guidelines** (`references/guidelines.md`, `references/layout.md`): conventions that make a
+  screen robust and consistent. These are tokens, themes, type minimums, contrast, how overlays and
+  forms behave, and how app screens are organized. They are brand-neutral. They say nothing about
+  which colors or fonts to use.
+
+`<skill-dir>` is the folder containing this file. Read the references as needed:
 
 | File | Read it for |
 |---|---|
-| `references/guidelines.md` | Color tokens, theme rules, typography minimums, contrast, shape, motion, copy |
-| `references/layout.md` | App shell, page containers, views, drawers, modals, forms, alerts, page recipes, known gaps |
-| `references/design-method.md` | The full `frontend-design` method: principles, plan then critique process, writing |
+| `references/design-method.md` | The full `frontend-design` method: principles, plan then critique, writing |
+| `references/guidelines.md` | Tokens, light and dark themes, semantic color, type scale and minimums, contrast, shape, motion, copy |
+| `references/layout.md` | App shell, page containers, tables and boards, drawers and modals, forms, feedback, page recipes |
 | `references/checklist.md` | The review checklist for new screens and fixes |
 
 ## Hard rules
 
-1. **The existing system wins.** Where `design-method.md` says to take aesthetic risk or avoid
-   defaults, ignore that for palette, typeface, radius, shadow and page structure. Those are fixed by
-   `guidelines.md` and `layout.md`.
-2. **Tokens only.** No hex values, no new Tailwind colors, and no red. Every color works in light and
-   dark.
-3. **Reuse before you build.** Use an existing component or pattern when one fits. Do not create a
-   second way to do something the app already does (a new list view, a new overlay type, a new alert
-   style, a raw date input).
-4. **Do not copy drift.** `layout.md` lists known gaps and older code that breaks the rules. Follow
-   the rule, not the old code.
-5. **Stay in scope.** In a fix, change only what the issue needs. List other problems you noticed
+1. **Follow the project's own design system first.** Before designing or fixing, look for the
+   project's tokens, theme config, components and style guide, and use them. Do not impose a new
+   palette, typeface or component set on an existing product. When there is no design system, make
+   one deliberate set of choices with the method and define them as tokens.
+2. **Our guidelines are the floor, the method is the craft.** Apply `guidelines.md` and `layout.md`
+   for behaviour, structure and accessibility. Apply the method for the visual character. They do
+   not conflict: one is about how it works and how it is built, the other about how it looks and
+   reads.
+3. **Tokens, not literals.** No raw color values in components. Every color works in light and dark.
+4. **Reuse before you build.** Use an existing component or pattern when one fits. Do not create a
+   second way to do something the product already does.
+5. **Do not copy drift.** If existing code breaks these guidelines (raw colors, a drawer that closes
+   on backdrop click), follow the guideline, not the old code, in what you write.
+6. **Stay in scope.** In a fix, change only what the issue needs. List other problems you noticed
    instead of fixing them.
-6. **Check your work.** Both themes, a narrow width, keyboard focus, contrast. Take a screenshot if
+7. **Check your work.** Both themes, a narrow width, keyboard focus, contrast. Take a screenshot if
    the environment can run the app. Say what you could not check.
 
 ## Mode 1: design a new screen
 
-1. **Understand the job.** One sentence each: who uses the screen, what they need to do, which entity
-   it handles. If the request is unclear, ask one focused question rather than guessing.
-2. **Place it in the shell.** Choose a scrollable or fixed-height page, add the route's page title,
-   and choose the view (table or Kanban) from `layout.md`. Do not add a new view type.
-3. **Choose containers by operation.** Edit an existing record is a drawer. Create or confirm is a
-   modal. Use the drawer and modal requirements in `layout.md`.
-4. **Write a short plan before code.** A compact outline in the shape the design method asks for,
-   filled from our system rather than invented: the components you will reuse, an ASCII wireframe of
-   the layout, the text hierarchy (which sizes and weights), and the states (empty, loading, error,
-   success). Check the plan against `guidelines.md` and `layout.md` and name anything new.
-5. **Build.** Compose from existing components and the documented class patterns. Write real,
-   specific copy (see the writing section of the method), not placeholder text.
-6. **Critique.** Remove anything decorative that does not carry information. Run
-   `references/checklist.md`. Fix what fails, then report what you built, what you reused, and any
-   new component or pattern you introduced and why.
+1. **Understand the job.** One sentence each: who uses the screen, what they need to do, what it
+   handles. If the request is unclear, ask one focused question rather than guessing.
+2. **Find the design system.** Locate the project's tokens, components and existing similar
+   screens, and note what to reuse. If there is none, say so and plan to define tokens.
+3. **Place it.** Choose the page container, the view (table or board), and the overlay type from
+   `layout.md`. Edit an existing record is a drawer, create or confirm is a modal.
+4. **Plan before code.** Write the short plan the method asks for: the tokens (color, type, layout)
+   taken from the project or defined fresh, an ASCII wireframe, the text hierarchy, and the states
+   (empty, loading, error, success). Review it against the brief, and revise anything that reads like
+   a generic default. Keep what the project already decided.
+5. **Build.** Compose from existing components and tokens. Write real, specific copy, not
+   placeholder text.
+6. **Critique.** Remove decoration that carries no information. Run `references/checklist.md`. Fix
+   what fails, then report what you built, what you reused, and anything new you introduced and why.
 
 ## Mode 2: fix a UI issue
 
-1. **Reproduce.** Identify the screen, the theme, the viewport and the state where it goes wrong.
-   If you cannot run it, reason from the code and say so.
-2. **Name the rule.** Find which guideline the screen breaks (a hardcoded color, a missing dark
-   state, text under 14px, a `z-[N]` class, `truncate` on a Kanban title, a missing Cancel, a
-   drawer that closes on backdrop click, low contrast). If none is broken, the problem may be a
-   new design question: say so and treat it as Mode 1 for that part.
-3. **Make the smallest fix** that restores the rule. Prefer swapping a class or token over
+1. **Reproduce.** Identify the screen, theme, viewport and state where it goes wrong. If you cannot
+   run it, reason from the code and say so.
+2. **Name the cause.** Find which guideline or design-system rule it breaks (a hardcoded color, a
+   missing dark state, text under the minimum size, low contrast, a missing Cancel, a drawer that
+   closes on backdrop click, a broken stacking order). If nothing is broken, treat it as a design
+   question for that part and use Mode 1.
+3. **Make the smallest fix** that restores the rule. Prefer swapping a token or class over
    restructuring markup.
 4. **Re-check** with the "For a fix" part of `references/checklist.md`.
-5. **Report** the cause, the change, the rule it restores, and any related gaps you saw but left
-   alone.
+5. **Report** the cause, the change, the rule it restores, and related problems you saw but left.
 
 ## Output
 
