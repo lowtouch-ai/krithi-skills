@@ -750,10 +750,36 @@ The bar appears in the footer. You only do steps 3 and 4 once; the choice is rem
 | What you see | What to do |
 |---|---|
 | **Status bar** is not in the provider list | Open `/experimental`, turn on **Custom status line**, restart Codex, then try `/statusline` again. Check that `codex mcp list` shows `status-bar`. |
+| The footer says **Status line timed out** (often with `1 warning · f2 to view`) | See "If the footer says Status line timed out" below. |
 | The footer shows an error, or stops updating | Codex stops polling after an error or a timeout. Open `/statusline` and select **Status bar** again. |
 | The bar still shows an old percent after updating the skill | Codex runs the file registered with `codex mcp add`. Update the files at that path, then quit and reopen Codex. `codex mcp list` shows the path. |
 | PR shows `no-pr` but a PR exists | `gh` must be installed and logged in, and the branch must have an open PR. Give it a few seconds after the first render. |
 | Repo shows only a folder name | Expected: the repo name is the project folder, not `owner/repo`. |
+
+### If the footer says "Status line timed out"
+
+Codex gives the provider 1 second to answer each time it refreshes the footer. If one answer is slower, Codex stops asking and shows this message. It does not recover by itself. Work through these in order:
+
+1. **Update the skill and restart.** Current versions read the branch from `.git/HEAD` without starting `git` (starting `git` is slow on Windows). Update the skill folder (re-run `$skill-installer`, or copy the new files), then quit and reopen Codex.
+2. **Run the diagnostic** in a terminal, in the same environment Codex runs in, from a repository folder (use `python` on Windows):
+
+   ```
+   python3 ~/.codex/skills/status-bar/scripts/diagnose.py
+   ```
+
+   It starts the provider the way Codex does and times it against the 1-second limit (`OK` under 0.5s, `SLOW` up to 1s, `FAIL` over 1s). It also checks that the feature is on in `config.toml`, that `status-bar` is registered and which file Codex runs, and whether `gh` is logged in. It changes nothing. Fix whatever is marked `FAIL` or `WARN`:
+
+   | Diagnostic says | Fix |
+   |---|---|
+   | `provider start + first reply` is `SLOW` or `FAIL` | Python starts slowly. On Windows, install python.org Python (the Microsoft Store `python` alias is slow), or antivirus is scanning it; exclude the skill folder. |
+   | `footer read` is `SLOW` or `FAIL` | Send the output to the skill maintainers. A read should take milliseconds. |
+   | `feature ... not enabled` | Run `install.py`, or turn on **Custom status line** in `/experimental`. |
+   | `status-bar is not registered` | Run `install.py`, or the `codex mcp add status-bar -- ...` command it prints. |
+   | `Codex runs a different copy` | Update the file at the path shown by `codex mcp list`. |
+
+3. **Select the provider again.** Restart Codex, then `/statusline` → **Choose a status line provider** → **Status bar**.
+4. **Read the warning.** Press **F2** in Codex to see the exact warning text. Include it if you report the problem.
+5. **Still stuck?** Use Codex's own items, which cannot time out: `python3 ~/.codex/skills/status-bar/scripts/install.py --mode builtin`. The context is then a percent of the model's own window, not of 200k. Switch back any time with `/statusline` → **Default status line**.
 
 ### Set up in Claude Code
 
