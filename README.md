@@ -34,6 +34,7 @@ The skills in this repository are reusable building blocks for that kind of work
 | [`validate-pr`](#validate-pr) | Validates a pull request by testing it: works out the requirements, writes a test plan and Playwright tests into the repository (committed to the PR only after you approve the exact diff), builds and launches the app from the PR's exact commit for any stack, runs the tests, and saves screenshots, traces, console errors and app logs outside the repository per owner/repo/PR/run. Triages each failure as an application defect, a test problem or an environment issue, and computes Passed, Failed, Blocked or Needs Manual Verification. Supports reviewer challenges, extra scenarios, reruns and retests after fixes. |
 | [`video-editor`](#video-editor) | Turns a raw recording (podcast, webinar, training session; Zoom, Meet or Restream export) into a clean long-form video and a set of short vertical clips, locally with ffmpeg and Whisper. Transcribes, finds dead air and false starts, and proposes a cut list and a ranked list of 30 to 90 second moments; nothing renders until you approve each list. Long form: dead air and chatter cut, brand intro and outro, lower thirds, burned-in or SRT captions, loudness normalised, YouTube chapter timestamps. Shorts: 9:16 with the speaker kept in frame, word-by-word captions, title overlay, lower third, end card, plus a suggested title and post caption for each clip; a split-screen explainer look with animated graphics above the speaker. Promo: a vertical animated video made from a script and a voiceover, with no recording. |
 | [`status-bar`](#status-bar) | Installs a permanent status line showing repo (folder) name, branch, PR number, model and context as tokens and a percent of a 200k budget (uncapped). In Codex it registers a small custom status-line provider; in Claude Code it installs a command-driven status line. |
+| [`frontend-design`](#frontend-design) | Designs new screens and fixes UI issues in web apps. Combines the standard `frontend-design` method (plan, review, build, critique, writing) with our brand-neutral guidelines for tokens, light and dark themes, type minimums, WCAG AA contrast, the app shell, tables and boards, drawers and modals, forms and feedback. Follows the project's own design system; does not impose a palette or fonts. |
 
 In Codex, install a skill with the command in its section, then restart Codex. Skills are installed as folders under `~/.codex/skills/` (or `$CODEX_HOME/skills/` if you set `CODEX_HOME`).
 
@@ -774,6 +775,42 @@ rm -rf ~/.codex/skills/status-bar
 ```
 
 Deleting the folder alone leaves the `status-bar` MCP server registered with a script that no longer exists. In Claude Code, run `install.py --host claude --uninstall` before deleting `~/.claude/skills/status-bar`. The installer keeps a `.bak` copy of each config file it edits.
+
+## frontend-design
+
+Use it to design a new screen or fix a UI problem in an existing one. It has two layers. The method is the full text of Claude Code's `frontend-design` skill: ground the design in its subject, plan, review against the brief, build, critique, and write good interface copy. Our guidelines add conventions for how screens are built and behave: tokens instead of raw colors, light and dark themes, type minimums and WCAG AA contrast, the app shell and page containers, tables and boards, drawers and modals (and when to use which), forms and feedback. The guidelines are brand-neutral. The skill follows the project's own design system and does not impose a palette or fonts. Details: [`SKILL.md`](skills/frontend-design/SKILL.md).
+
+### Install
+
+```
+$skill-installer install https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/frontend-design
+```
+
+### Test
+
+Open Codex in the project you are working on and run:
+
+```
+$frontend-design add a drawer for editing an invoice, with status, due date and notes
+```
+
+To fix an existing screen:
+
+```
+$frontend-design the orders table is unreadable in dark mode and the delete button has no visible focus state
+```
+
+### Update
+
+```
+$skill-installer update https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/frontend-design
+```
+
+### Uninstall
+
+```
+rm -rf ~/.codex/skills/frontend-design
+```
 
 ## Uninstalling from inside Codex
 
