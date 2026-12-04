@@ -86,18 +86,36 @@ def output_duration(keep):
     return sum(k["end"] - k["start"] for k in keep)
 
 
-def words_of(transcript):
-    """Flat list of {word,start,end,speaker?} from transcript.json (segments[].words[])."""
+FILLER_RE = re.compile(r"^(?:um+|uh+|uhm+|umm+|er+|erm+|hmm+|mm+)$", re.I)  # "um", "uh", "er", "hmm": sounds, not words ("ah" and "oh" can be real words)
+
+
+def is_filler(text):
+    return bool(FILLER_RE.match(re.sub(r"[^A-Za-z]", "", str(text))))
+
+
+def words_of(transcript, fillers=False):
+    """Flat list of {word,start,end,speaker?} from transcript.json (segments[].words[]).
+
+    Filler sounds ("um", "uh") are left out unless `fillers` is true: captions, sentences, clip choices and the checks on a cut
+    all work on the words a viewer reads. Only the analysis (which cuts the fillers) asks for them."""
     out = []
     for seg in transcript.get("segments", []):
         for w in seg.get("words", []) or []:
             if "start" in w and "end" in w:
+                if not fillers and is_filler(w.get("word", "")):
+                    continue
                 item = {"word": str(w.get("word", "")).strip(), "start": float(w["start"]), "end": float(w["end"])}
                 spk = w.get("speaker") or seg.get("speaker")
                 if spk:
                     item["speaker"] = spk
                 out.append(item)
     return out
+
+
+def fillers_of(transcript):
+    """The filler sounds in a transcript: [{word, start, end}] in time order."""
+    out = [w for w in words_of(transcript, fillers=True) if is_filler(w["word"])]
+    return sorted(out, key=lambda w: w["start"])
 
 
 def ok(**kw):
@@ -221,6 +239,19 @@ class Levels:
                     best = ti
         return best
 
+    def dip(self, t0, t1):
+        """(time, dB) of the quietest window between t0 and t1: where speech dips between two sounds, so a cut there clips neither."""
+        i, j = self._i(t0), self._i(t1)
+        if j < i:
+            i, j = j, i
+        k = min(range(i, j + 1), key=lambda n: self.db[n])
+        return self._time(k) + self.step / 2.0, self.db[k]
+
+    def mean_db(self, t0, t1):
+        i, j = self._i(t0), max(self._i(t1), self._i(t0))
+        seg = self.db[i:j + 1]
+        return sum(seg) / len(seg) if seg else -120.0
+
     def longest_quiet_run(self, g0, g1, min_len=0.2):
         """(start, end) of the longest unbroken quiet stretch inside [g0, g1], or None. A loud burst in the middle
         of a gap (a missed word, a breath) splits it, and only the longest quiet part is returned."""
@@ -283,8 +314,117 @@ def apply_corrections(words, corrections):
     return out, log
 
 
+def _loud_runs(fine, g0, g1, thr, merge=0.10):
+    """Stretches of sound (windows at or above `thr` dB) between g0 and g1, as [start, end]; gaps under `merge` seconds are bridged."""
+    i, j = fine._i(g0), fine._i(g1)
+    out = []
+    for k in range(i, j + 1):
+        t0, t1 = fine._time(k), fine._time(k) + fine.step
+        if t1 <= g0 + 1e-6 or t0 >= g1 - 1e-6:
+            continue  # a window that only touches the gap (the index lookup can land one early)
+        t0, t1 = max(t0, g0), min(t1, g1)
+        if fine.db[k] >= thr:
+            if out and t0 - out[-1][1] <= merge:
+                out[-1][1] = t1
+            else:
+                out.append([t0, t1])
+    return out
+
+
+def filler_cuts(transcript, fine, speech_db, min_len=0.15, max_len=1.2, edge=0.08, pad=0.03, dip_depth=6.0):
+    """Where to cut each filler sound ("um", "uh") out: [{at, word, cut:[a, b], seconds, level_db, safe, reason}].
+
+    Whisper knows THAT a filler was said between two words but its time for the filler can be off by a fraction of a second, so the
+    token's own time is not trusted. The filler is found in the audio: between the end of the word before and the start of the word
+    after, the burst of sound (as loud as speech, within 14 dB of it) that no word accounts for. That burst is cut, with a little
+    quiet on either side (or at a clear dip of the voice where it runs on into a word), and the 15 ms fade at the join hides the cut. A filler is left alone (`safe` false, with the reason) when:
+    there is no such burst (asking Whisper to keep fillers makes it invent some in pauses), the burst runs on into both neighbouring
+    words with no quiet between (nothing to cut at), it is too short or too long to be a filler (a longer one may be a word the
+    transcript missed), or it is only the first moments of the next word."""
+    import bisect
+    lex = sorted(words_of(transcript), key=lambda w: w["start"])
+    starts = [w["start"] for w in lex]
+    thr = None if speech_db is None else speech_db - 14.0
+    out, used = [], set()
+    for f in fillers_of(transcript):
+        i = bisect.bisect_right(starts, f["start"])
+        prev = lex[i - 1] if i else None
+        nxt = lex[i] if i < len(lex) else None
+        g0 = prev["end"] if prev else max(0.0, f["start"] - 1.0)
+        g1 = nxt["start"] if nxt else f["end"] + 1.0
+        item = {"at": hms(f["start"]), "word": f["word"], "start": round(f["start"], 3), "end": round(f["end"], 3),
+                "cut": None, "seconds": 0.0, "level_db": None, "safe": False, "reason": ""}
+        out.append(item)
+        if fine is None or thr is None:
+            item["reason"] = "no audio levels to check it against"
+            continue
+        item["gap"] = [round(g0, 3), round(g1, 3)]
+        if g1 - g0 < min_len:
+            item["reason"] = "no room between the neighbouring words"
+            continue
+        runs = []
+        for a, b in _loud_runs(fine, g0, g1, thr):
+            touches_end = nxt is not None and b >= g1 - edge
+            if touches_end and b - a < 0.30 and a > g0 + edge:
+                continue  # the first moments of the next word, which the transcript starts late
+            if b - a >= min_len:
+                runs.append((a, b))
+        if not runs:
+            item["reason"] = "no sound between the words that is as loud as speech: a filler that was not really said (a breath, or noise)"
+            continue
+        if len(runs) > 1:  # several bursts: the one nearest where the transcript puts the filler
+            mid = (f["start"] + f["end"]) / 2
+            runs.sort(key=lambda r: abs((r[0] + r[1]) / 2 - mid))
+        a, b = runs[0]
+        item["burst"] = [round(a, 3), round(b, 3)]
+        if not min_len <= b - a <= max_len:
+            item["reason"] = "the sound is %.2f s, not the length of a filler%s" % (b - a, " (a longer one may be a word the transcript missed)" if b - a > max_len else "")
+            continue
+        lv = sorted(fine.db[fine._i(a):fine._i(b) + 1])
+        mid = lv[len(lv) // 2] if lv else thr
+        # Each end of the cut must fall in quiet or at a clear dip of the voice. A word's tail often runs straight into a filler, and its
+        # end time in the transcript is early: cutting there would slice the word, so a filler with no dip before or after it is left in.
+        if prev is not None and a <= g0 + edge:
+            ta, da = fine.dip(g0 + 0.04, min(a + 0.35, b - min_len))
+            ca = ta if da <= mid - dip_depth else None
+        else:
+            ca = max(g0, a - pad)
+        if nxt is not None and b >= g1 - edge:
+            tb, db_ = fine.dip(max(b - 0.35, a + min_len), g1 - 0.02)
+            cb = tb if db_ <= mid - dip_depth else None
+        else:
+            cb = min(g1, b + pad)
+        if ca is None or cb is None or cb - ca < min_len:
+            item["reason"] = "the voice runs straight on into the word %s it, with no dip or quiet to cut at (cutting there would slice the word)" % ("before" if ca is None else "after")
+            continue
+        key = (round(a, 2), round(b, 2))
+        if key in used:
+            item["reason"] = "the same sound as the filler before it"
+            continue
+        used.add(key)
+        item.update({"cut": [round(ca, 3), round(cb, 3)], "seconds": round(cb - ca, 3), "level_db": round(fine.mean_db(a, b), 1), "safe": True})
+    return out
+
+
+def subtract_ranges(keep, cuts, min_piece=0.1):
+    """Kept ranges [{start, end}] minus the cut ranges [(a, b)]; pieces shorter than `min_piece` are dropped."""
+    out = []
+    for k in keep:
+        pos = k["start"]
+        for c0, c1 in sorted(cuts):
+            if c1 <= pos or c0 >= k["end"]:
+                continue
+            if c0 - pos >= min_piece:
+                out.append({"start": pos, "end": c0})
+            pos = max(pos, c1)
+        if k["end"] - pos >= min_piece:
+            out.append({"start": pos, "end": k["end"]})
+    return out
+
+
 def clip_keep(clip, analysis):
-    """Kept ranges of a clip: its span minus the dead-air pauses inside it (source seconds)."""
+    """Kept ranges of a clip: its span minus the dead-air pauses and the filler sounds inside it (source seconds).
+    Fillers are cut unless the clip says "remove_fillers": false."""
     s, e = clip["start"], clip["end"]
     cuts = []
     if clip.get("trim_pauses", True) and analysis:
@@ -294,6 +434,12 @@ def clip_keep(clip, analysis):
             c0, c1 = c["cut"]
             if c1 > s and c0 < e:
                 cuts.append((max(c0, s), min(c1, e)))
+    if clip.get("remove_fillers", True) and analysis:
+        for f in analysis.get("fillers", []):
+            if f.get("safe") and f.get("cut"):
+                c0, c1 = f["cut"]
+                if c0 >= s and c1 <= e:
+                    cuts.append((c0, c1))
     keep, pos = [], s
     for c0, c1 in sorted(cuts):
         if c0 - pos >= 0.1:
