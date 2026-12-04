@@ -93,3 +93,16 @@ palette names (`red-500`, `green-400`) in components for these roles.
 - Name things by what users understand, not how the system is built.
 - Errors say what went wrong and how to fix it, and do not apologize. Empty states invite an action.
 - Avoid em dashes in interface text. Use commas, periods, colons or parentheses.
+- **Content discipline.** Every string, number and label on screen either names real information or
+  is authored copy that knows what it is (a headline, a button label, a form field name, sample data
+  that reads as sample). Do not let content slop in under cover of a correct visual design:
+  - **No fabrication posing as real data.** If a slot has no real content yet, leave it empty or use
+    a placeholder that clearly reads as one. Do not invent plausible-looking data (emails, IDs,
+    timestamps, metrics) to make a screen look populated.
+  - **No filler labels.** A mono-caps subtitle or a kicker line that carries no information beyond
+    decoration should be cut. If removing a string removes no information, it was filler.
+  - **No themed replacement of standard UI copy.** Use the plain word for a standard action
+    ("Next", "Remember me") rather than a branded or in-universe synonym that costs the user a
+    beat to decode.
+  - **No unicode glyphs as icon substitutes.** Use the project's real icon set, or no icon; a
+    character like `▣` or `◊` standing in for an icon is not iconography.
