@@ -3,8 +3,10 @@
 
 Footer: repo · branch · #PR or no-pr · model · ctx 84K (42%)
 The context percent is tokens / 200,000 and is NOT capped (300K -> 150%).
-Codex gives each read 1 second, so git calls have short timeouts and the PR
-number is looked up in a background thread and cached.
+Codex gives each read 1 second and stops polling ("Status line timed out") if
+a read is slower. So render() never starts a process: the repo and branch come
+from reading .git/HEAD directly, and the PR number is looked up with `gh` in a
+background thread and cached.
 """
 import json, os, subprocess, sys, threading, time
 
@@ -21,6 +23,32 @@ TOOL = {
 
 _pr = {}            # (root, branch) -> (value, timestamp)
 _pr_busy = set()
+
+
+def git_info(cwd):
+    """(repo root, branch) from the filesystem only: no subprocess, so it is fast on Windows."""
+    d = os.path.abspath(cwd)
+    while True:
+        dot = os.path.join(d, ".git")
+        if os.path.exists(dot):
+            break
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None, ""
+        d = parent
+    head_dir = dot
+    try:
+        if os.path.isfile(dot):                       # worktree or submodule: "gitdir: <path>"
+            text = open(dot, encoding="utf-8", errors="replace").read().strip()
+            if text.startswith("gitdir:"):
+                head_dir = os.path.normpath(os.path.join(d, text[7:].strip()))
+        head = open(os.path.join(head_dir, "HEAD"), encoding="utf-8", errors="replace").read().strip()
+    except OSError:
+        return d, ""
+    if head.startswith("ref:"):
+        ref = head[4:].strip()
+        return d, ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
+    return d, head[:7]                                # detached HEAD
 
 
 def run(args, cwd, timeout=0.4):
@@ -53,10 +81,9 @@ def fmt_tokens(n):
 def render(state):
     thread = state.get("thread") or {}
     cwd = (thread.get("workspace") or {}).get("cwd") or os.getcwd()
-    top = run(["git", "rev-parse", "--show-toplevel"], cwd)
+    top, branch = git_info(cwd)
     root = top or cwd
     repo = os.path.basename(root.rstrip("/\\")) or root
-    branch = run(["git", "branch", "--show-current"], cwd) or run(["git", "rev-parse", "--short", "HEAD"], cwd)
     pr = pr_label(root, branch, cwd) if branch else ""
     model = (thread.get("model") or {}).get("display_name") or "Codex"
     ctx = ((thread.get("usage") or {}).get("context") or {})
