@@ -1168,6 +1168,169 @@ expect(any("one row looks thin" in w for w in _ow), f"a one-row outcomes scene i
 _rw = []
 _ps.resolve({"scenes": [{"type": "outcomes", "say": w, "data": {"rows": [{"from": "A", "to": "B"}, {"from": "C", "to": "D"}]}} for w in ("Meet", "the", "agent", "that")]}, [{"word": w, "start": 1.0 * i, "end": 1.0 * i + 0.4} for i, w in enumerate("Meet the agent that delivers, with a human at every gate.".split())], 12.0, [], _rw, _fp)
 expect(any("repetitive" in w for w in _rw), f"four scenes of the same type are flagged as repetitive: {_rw}")
+from validate_cutlist import validate
+
+# filler sounds ("um", "uh"): kept in the transcript, ignored by captions, cut only where the audio backs them up
+import _vlib as _vl
+import apply_fillers as _af
+expect(all(_vl.is_filler(x) for x in ("Um,", "uh.", "Hmm", "Erm", "uhh")) and not any(_vl.is_filler(x) for x in ("ah", "umbrella", "um-hm", "so", "like")), "what counts as a filler sound")
+_ft = {"segments": [{"words": [{"word": "so", "start": 0.5, "end": 0.95}, {"word": "um,", "start": 1.1, "end": 1.45}, {"word": "yes", "start": 1.55, "end": 2.0}]}]}
+expect([w["word"] for w in _vl.words_of(_ft)] == ["so", "yes"] and [w["word"] for w in _vl.words_of(_ft, fillers=True)] == ["so", "um,", "yes"] and len(_vl.fillers_of(_ft)) == 1, "words_of leaves fillers out unless asked")
+_fdb = [-20.0] * 60
+for _k in range(60):
+    if 0.95 <= _k * 0.05 <= 1.05 or 1.45 <= _k * 0.05 <= 1.55:
+        _fdb[_k] = -45.0
+_flv = _vl.Levels({"db": _fdb, "threshold_db": -35.0, "t0": 0.0, "step": 0.05})
+_fc = _vl.filler_cuts(_ft, _flv, -20.0)
+expect(len(_fc) == 1 and _fc[0]["safe"] and 0.95 <= _fc[0]["cut"][0] <= 1.1 and 1.4 <= _fc[0]["cut"][1] <= 1.55, f"a filler with sound and a dip is cut between the dips: {_fc}")
+_qdb = [-20.0 if (_k * 0.05 < 0.95 or _k * 0.05 > 1.55) else -70.0 for _k in range(60)]
+_fq = _vl.filler_cuts(_ft, _vl.Levels({"db": _qdb, "threshold_db": -35.0, "t0": 0.0, "step": 0.05}), -20.0)
+expect(not _fq[0]["safe"] and "no sound" in _fq[0]["reason"], f"a filler in near-silence (invented by the transcriber) is not cut: {_fq}")
+_cdb = [-20.0] * 60
+_fcont = _vl.filler_cuts(_ft, _vl.Levels({"db": _cdb, "threshold_db": -35.0, "t0": 0.0, "step": 0.05}), -20.0)
+expect(not _fcont[0]["safe"] and "runs straight on" in _fcont[0]["reason"], f"a filler the voice runs straight through is left in: {_fcont}")
+# a filler that follows a word with a dip between them is cut from the dip, so the word's tail is kept
+_ft5 = {"segments": [{"words": [{"word": "so", "start": 0.5, "end": 0.95}, {"word": "um,", "start": 1.1, "end": 1.4}, {"word": "yes", "start": 1.7, "end": 2.2}]}]}
+_db5 = [-20.0] * 60
+for _k in range(60):
+    _t5 = _k * 0.05
+    if 1.0 <= _t5 < 1.10 or 1.45 <= _t5 < 1.70:
+        _db5[_k] = -55.0
+_f5 = _vl.filler_cuts(_ft5, _vl.Levels({"db": _db5, "threshold_db": -35.0, "t0": 0.0, "step": 0.05}), -20.0)
+expect(_f5[0]["safe"] and 1.0 <= _f5[0]["cut"][0] <= 1.12, f"a filler after a word with a dip between is cut from the dip, keeping the word's tail: {_f5}")
+expect(not _vl.filler_cuts(_ft, None, None)[0]["safe"], "without audio levels nothing is cut")
+# the transcript's own time for a filler can be off: the burst of sound between the neighbouring words is what gets cut
+_ft2 = {"segments": [{"words": [{"word": "so", "start": 0.5, "end": 0.95}, {"word": "um,", "start": 1.40, "end": 1.50}, {"word": "yes", "start": 1.75, "end": 2.2}]}]}
+_db2 = [-20.0] * 60
+for _k in range(60):
+    _t = _k * 0.05
+    if 0.95 <= _t < 1.05 or 1.40 <= _t < 1.70:
+        _db2[_k] = -60.0
+_fm = _vl.filler_cuts(_ft2, _vl.Levels({"db": _db2, "threshold_db": -35.0, "t0": 0.0, "step": 0.05}), -20.0)
+expect(_fm[0]["safe"] and 1.0 <= _fm[0]["cut"][0] <= 1.1 and 1.35 <= _fm[0]["cut"][1] <= 1.45, f"the cut covers the burst of sound in the gap, not the transcript's time for the filler: {_fm}")
+_ft3 = {"segments": [{"words": [{"word": "so", "start": 0.5, "end": 0.95}, {"word": "um,", "start": 1.0, "end": 1.1}, {"word": "uh,", "start": 1.2, "end": 1.3}, {"word": "yes", "start": 1.55, "end": 2.0}]}]}
+_f3 = _vl.filler_cuts(_ft3, _flv, -20.0)
+expect(sum(x["safe"] for x in _f3) == 1 and any("same sound" in x["reason"] for x in _f3), f"two filler tokens for one burst of sound make one cut: {_f3}")
+_db4 = [-20.0 if (_k * 0.05 < 0.95 or _k * 0.05 >= 1.40) else -60.0 for _k in range(60)]
+for _k in range(60):
+    if 1.30 <= _k * 0.05 < 1.40:
+        _db4[_k] = -20.0
+_f4 = _vl.filler_cuts({"segments": [{"words": [{"word": "so", "start": 0.5, "end": 0.95}, {"word": "um,", "start": 1.0, "end": 1.2}, {"word": "yes", "start": 1.40, "end": 2.0}]}]}, _vl.Levels({"db": _db4, "threshold_db": -35.0, "t0": 0.0, "step": 0.05}), -20.0)
+expect(not _f4[0]["safe"], f"a short burst that is just the start of the next word is not a filler: {_f4}")
+_cuts_in_word = _vl.filler_cuts({"segments": [{"words": [{"word": "so", "start": 0.5, "end": 1.2}, {"word": "um,", "start": 1.1, "end": 1.4}, {"word": "yes", "start": 1.55, "end": 2.0}]}]}, _flv, -20.0)[0]
+expect(not _cuts_in_word["cut"] or _cuts_in_word["cut"][0] >= 1.2 - 1e-9, f"a cut never starts before the previous word ends: {_cuts_in_word}")
+expect(_vl.subtract_ranges([{"start": 0, "end": 10}], [(2, 3), (5, 5.05)]) == [{"start": 0, "end": 2}, {"start": 3, "end": 5}, {"start": 5.05, "end": 10}], "subtract_ranges drops the cut spans and tiny leftovers")
+_an = {"candidates": [], "fillers": [{"safe": True, "cut": [5.0, 5.5], "word": "um"}, {"safe": False, "cut": [8.0, 8.5], "word": "uh"}]}
+_kk = _vl.clip_keep({"start": 0, "end": 10}, _an)
+expect(_kk == [{"start": 0, "end": 5.0}, {"start": 5.5, "end": 10}], f"a clip drops the fillers that are safe to cut and keeps the rest: {_kk}")
+expect(_vl.clip_keep({"start": 0, "end": 10, "remove_fillers": False}, _an) == [{"start": 0, "end": 10}], "a clip can keep its fillers")
+_acl = {"version": 1, "source": {"duration": 100}, "keep": [{"start": 0, "end": 50}, {"start": 52, "end": 100}], "cuts": [{"start": 50, "end": 52, "kind": "pause", "reason": "x"}]}
+_aan = {"fillers": [{"at": "00:00:10", "word": "um,", "cut": [10.0, 10.4], "safe": True}, {"at": "00:00:51", "word": "uh,", "cut": [51.9, 52.3], "safe": True}, {"at": "00:00:30", "word": "uh", "cut": [30, 30.3], "safe": False, "reason": "quiet"}]}
+import copy as _cp
+_c2, _rep = _af.apply(_cp.deepcopy(_acl), _aan)
+expect(_rep["fillers_cut"] == 2 and _rep["left_in_count"] == 1 and _c2["keep"] == [{"start": 0, "end": 10.0}, {"start": 10.4, "end": 50}, {"start": 52.3, "end": 100}], f"apply_fillers cuts the safe fillers out of keep: {_rep} {_c2['keep']}")
+expect(any(c["kind"] == "filler" for c in _c2["cuts"]) and any("and a filler" in c["reason"] for c in _c2["cuts"] if c["kind"] == "pause"), "a filler next to a pause joins that cut, so one cut explains each removed stretch")
+expect(_af.apply(_c2, _aan)[1]["fillers_cut"] == 0 and _af.apply(_cp.deepcopy(_acl), _aan, keep_fillers=True)[0]["keep"] == _acl["keep"], "running it twice, or with --keep, changes nothing")
+_vc = [{"start": 0, "end": 10.0}, {"start": 10.4, "end": 50}]
+_vw, _ve, _vi = None, None, None
+_ve2, _vw2, _vi2 = validate({"version": 1, "source": {"duration": 60}, "keep": _vc, "cuts": [{"start": 10.0, "end": 10.4, "kind": "filler", "reason": "filler"}, {"start": 50, "end": 60, "kind": "tail", "reason": "end"}]}, None, _vl.Levels({"db": [-20.0] * 1200, "threshold_db": -35.0, "t0": 0.0, "step": 0.05}))
+expect(not any("may clip a word" in w and ("00:00:10" in w) for w in _vw2), f"a filler cut's edges do not raise the 'may clip a word' warning: {_vw2}")
+import transcribe as _trn
+expect(_trn.cache_key([{"path": str(_vo), "duration": 12.0}], "small", "auto", (), 30.0, True) != _trn.cache_key([{"path": str(_vo), "duration": 12.0}], "small", "auto", (), 30.0, False), "asking for fillers changes the cache key, so an old transcript is not reused")
+expect("Umm" in _trn.VERBATIM and _trn.VERSION >= 4, "the transcription prompt shows that fillers belong")
+_md = _trn.to_markdown({"engine": "x", "granularity": "word", "segments": [{"words": [{"word": "So", "start": 0, "end": 0.3}, {"word": "um,", "start": 0.4, "end": 0.7}, {"word": "yes.", "start": 0.8, "end": 1.1}]}]})
+expect("um" not in _md.lower().replace("transcript", "").replace("summary", "") and "So yes." in _md, f"the readable transcript leaves fillers out: {_md}")
+
+# a filler cut that stops just short of a pause cut is stretched over the blip between them
+_bl = {"version": 1, "source": {"duration": 100}, "keep": [{"start": 0, "end": 39.5}, {"start": 39.6, "end": 100}], "cuts": [{"start": 39.5, "end": 39.6, "kind": "pause", "reason": "p"}]}
+_bl2 = {"version": 1, "source": {"duration": 100}, "keep": [{"start": 0, "end": 40.4}, {"start": 40.9, "end": 100}], "cuts": [{"start": 40.4, "end": 40.9, "kind": "pause", "reason": "p"}]}
+_blc, _blr = _af.apply(_bl2, {"fillers": [{"at": "00:00:39", "word": "uh,", "cut": [39.7, 40.35], "safe": True}]})
+expect(all(k["end"] - k["start"] >= 0.1 for k in _blc["keep"]) and _blc["keep"][0]["end"] == 39.7 and _blc["keep"][1]["start"] == 40.9, f"no blip under 0.1 s is left between a filler cut and a pause cut: {_blc['keep']}")
+# a cut list whose filler cut starts a few ms before the transcript's end of the word before it still validates (it was checked by ear)
+_vl2 = validate({"version": 1, "source": {"duration": 60}, "keep": [{"start": 0, "end": 39.67}, {"start": 40.32, "end": 60}], "cuts": [{"start": 39.67, "end": 40.32, "kind": "filler", "reason": "filler sound (\"uh\") at 00:00:39"}]},
+                {"segments": [{"words": [{"word": "for,", "start": 39.0, "end": 39.73}, {"word": "requirements", "start": 40.9, "end": 41.5}]}]})
+expect(not _vl2[0], f"a filler cut may start inside the word's transcript time: {_vl2[0]}")
+
+# align_fillers: which gap a written filler belongs to, and what is cut in it
+import align_fillers as _af
+_segs = _af.segments([{"word": "w%d" % i, "start": i * 1.0, "end": i * 1.0 + 0.5} for i in range(80)])
+expect(len(_segs) >= 3 and sum(len(x) for x in _segs) == 80, "words are split into several stretches, none lost")
+_lv = _vl.Levels({"db": [-60.0] * 200 + [-20.0] * 30 + [-60.0] * 200, "threshold_db": -40.0, "t0": 0.0, "step": 0.02})   # sound from 4.0 s to 4.6 s
+_al = [{"word": "so", "start": 3.0, "end": 3.4, "filler": False, "ws": 3.0, "we": 3.4},
+       {"word": "um,", "start": 4.1, "end": 4.3, "filler": True, "ws": 3.9, "we": 4.1},   # the recogniser's time for the filler is 0.2 s off
+       {"word": "the", "start": 5.5, "end": 5.7, "filler": False, "ws": 5.5, "we": 5.7}]
+_c = _af.sound_cuts(_al, _lv, -24.0, 0.05, 0.04, 0.12, 3.0)
+expect(len(_c) == 1 and _c[0]["written"] and _c[0]["cut"][0] <= 4.05 and _c[0]["cut"][1] >= 4.55, f"the whole sound in the gap is cut even though the filler's time is off: {_c}")
+expect(_c[0]["cut"][0] > 3.4 and _c[0]["cut"][1] < 5.5, "the cut stays clear of the words on both sides")
+_al2 = [_al[0], _al[2]]
+_c2 = _af.sound_cuts(_al2, _lv, -24.0, 0.05, 0.04, 0.12, 3.0)
+expect(len(_c2) == 1 and not _c2[0]["written"] and _c2[0]["cut"][0] >= 3.5 and _c2[0]["cut"][1] <= 5.4, f"a sound in a long pause (1.5 s here) with no filler written is cut, well clear of the words: {_c2}")
+_al3 = [{"word": "so", "start": 3.0, "end": 3.95, "filler": False, "ws": 3.0, "we": 3.95}, {"word": "the", "start": 4.5, "end": 4.9, "filler": False, "ws": 4.5, "we": 4.9}]
+expect(_af.sound_cuts(_al3, _lv, -24.0, 0.05, 0.04, 0.12, 3.0) == [], "a sound in a short gap (0.55 s) with no filler written is left alone")
+
+# align_fillers: repeated words and restarted phrases
+_R = lambda ws: [{"word": w, "start": i * 0.3, "end": i * 0.3 + 0.25} for i, w in enumerate(ws)]
+_rc = _af.restart_cuts(_R("so there, there is a certain, there are a certain guidelines you need".split()))
+expect(len(_rc) == 1 and _rc[0]["kind"] == "restart" and _rc[0]["text"] == "there there is a certain", f"a repeat and a restart in a row become one cut that keeps the last try: {_rc}")
+expect(_rc[0]["cut"][1] <= 6 * 0.3 and _rc[0]["cut"][0] >= 0.3 - 0.01, f"the cut stops before the kept word starts and does not reach the word before: {_rc}")
+_rc2 = _af.restart_cuts(_R("it is very, very good in the system, in the cloud that, that works".split()))
+expect([c["text"] for c in _rc2] == ["that"], f"a repeat said on purpose (very, very) and a phrase that only begins the same (in the system, in the cloud) are left alone: {_rc2}")
+
+# analyse: the level windows' step must not drift (printed times have 4 decimals; a median of rounded differences made it 0.0167, late by 0.12 s a minute)
+import analyse as _an
+_wst, _wev = _an.window_step([round(i / 60.0, 4) for i in range(14581)])
+expect(_wev and abs(_wst - 1 / 60.0) * 14580 < 0.01, f"window_step stays within 10 ms over a 4-minute recording: {_wst}")
+
+# align_fillers: parallel phrases and lists are not restarts (they lost real words in a demo run)
+for _txt in ("it can also look at tickets and pickup tickets and process them. it can look at trades and validate them",
+             "somebody who has the domain knowledge, somebody who has the product knowledge and somebody who has the eye towards the target",
+             "even if the human is not in the loop. and of course, human in the loop is always recommended"):
+    _rp = _af.restart_cuts(_R(_txt.split()))
+    expect(not _rp, f"a list of parallel clauses or a phrase said again later is not a false start: {_txt!r} -> {_rp}")
+_rp2 = _af.restart_cuts(_R("somebody who has has the domain knowledge".split()))
+expect([c["text"] for c in _rp2] == ["has"], f"an immediate repeat inside a clause is still cut: {_rp2}")
+import apply_fillers as _apf
+_an = {"fillers": [{"at": "00:00:05", "word": "x", "text": "x", "restart": "restart", "safe": True, "cut": [5.0, 5.5], "start": 5.0, "end": 5.5},
+                   {"at": "00:00:07", "word": "um", "safe": True, "cut": [7.0, 7.3], "start": 7.0, "end": 7.3}]}
+expect(_apf.keep_at(_an, {"00:00:05", "00:00:07"}) == ["00:00:05"] and not _an["fillers"][0]["safe"] and _an["fillers"][1]["safe"],
+       "keep-at leaves a chosen repeat or false-start cut in and never touches a filler sound")
+_c3, _rep3 = _apf.apply({"keep": [{"start": 0, "end": 20}], "cuts": []}, {"fillers": [dict(_an["fillers"][1]), {"at": "00:00:12", "word": "a b", "text": "a b", "restart": "restart", "safe": True, "cut": [12.0, 12.5], "start": 12.0, "end": 12.5}]})
+expect(_rep3["restarts"] == [{"at": "00:00:12", "removed": "a b", "kind": "restart"}], f"apply_fillers lists the words each repeat or false start removes: {_rep3}")
+
+# align_fillers: a written filler whose sound comes in two bursts (a dip or quiet between) is cut as one stretch, not only at the first burst
+_st = 0.0167
+def _tl(parts):
+    out = []
+    for dur, lvl in parts:
+        out += [lvl] * int(round(dur / _st))
+    return out
+_lv3 = _vl.Levels({"db": _tl([(0.5, -60.0), (0.3, -20.0), (0.2, -60.0), (0.3, -22.0), (0.5, -62.0), (0.2, -24.0), (0.1, -60.0), (0.4, -18.0), (0.5, -60.0)]), "threshold_db": -40.0, "t0": 0.0, "step": _st})
+_al7 = [{"word": "to,", "start": 0.5, "end": 0.8, "filler": False, "ws": 0.5, "we": 0.8},
+        {"word": "uh,", "start": 1.0, "end": 2.0, "filler": True, "ws": 1.0, "we": 2.0},
+        {"word": "building", "start": 2.1, "end": 2.5, "filler": False, "ws": 2.1, "we": 2.5}]
+_c7 = [c for c in _af.sound_cuts(_al7, _lv3, -20.0, 0.05, 0.04, 0.12, 3.0) if c["word"] == "uh,"]
+expect(len(_c7) == 1 and _c7[0]["cut"][0] <= 1.1 and 1.75 <= _c7[0]["cut"][1] <= 2.1, f"both bursts of a two-part filler are cut, the cut stopping before the next word: {_c7}")
+
+# align_fillers: a burst of sound just before a word the recogniser started early is cut; a far-off alignment is not trusted
+_lv4 = _vl.Levels({"db": _tl([(0.5, -60.0), (0.3, -20.0), (0.2, -60.0), (0.3, -22.0), (0.1, -62.0), (0.5, -18.0), (0.5, -60.0)]), "threshold_db": -40.0, "t0": 0.0, "step": _st})
+_al8 = [{"word": "different", "start": 0.5, "end": 0.8, "filler": False, "ws": 0.5, "we": 0.8},
+        {"word": "perspective", "start": 1.42, "end": 1.9, "filler": False, "ws": 1.0, "we": 1.9}]
+_c8 = [c for c in _af.sound_cuts(_al8, _lv4, -20.0, 0.05, 0.04, 0.12, 3.0) if "before the word" in c["word"]]
+expect(len(_c8) == 1 and 0.95 <= _c8[0]["cut"][0] <= 1.1 and _c8[0]["cut"][1] <= 1.4, f"a burst before a word that the alignment starts later is cut: {_c8}")
+_al9 = [dict(_al8[0]), dict(_al8[1], start=4.0, end=4.5)]
+expect(not [c for c in _af.sound_cuts(_al9, _lv4, -20.0, 0.05, 0.04, 0.12, 3.0) if "before the word" in c["word"]], "an alignment far from the recogniser's time is not trusted")
+
+# align_fillers: a filler hidden inside a stretched word
+_db = [-60.0] * 100 + [-20.0] * 9 + [-70.0] * 17 + [-22.0] * 28 + [-60.0] * 40   # word, quiet 0.28 s, then a 0.47 s burst; 2.0 s step 0.02
+_lv2 = _vl.Levels({"db": _db, "threshold_db": -40.0, "t0": 0.0, "step": 0.0167})
+_t0 = 100 * 0.0167
+_al5 = [{"word": "and", "start": _t0 - 1.0, "end": _t0 - 0.8, "filler": False, "ws": _t0 - 1.0, "we": _t0 - 0.8},
+        {"word": "we", "start": _t0, "end": _t0 + 1.2, "filler": False, "ws": _t0, "we": _t0 + 1.2},
+        {"word": "when", "start": _t0 + 1.2, "end": _t0 + 1.5, "filler": False, "ws": _t0 + 1.2, "we": _t0 + 1.5}]
+_c5 = _af.sound_cuts(_al5, _lv2, -24.0, 0.05, 0.04, 0.12, 3.0)
+expect(any("stretched" in c["word"] and _t0 + 0.1 < c["cut"][0] < _t0 + 0.3 and c["cut"][1] > _t0 + 0.8 for c in _c5), f"a separate burst inside a stretched short word is cut: {_c5}")
+_al6 = [dict(_al5[0]), dict(_al5[1], end=_t0 + 0.4, we=_t0 + 0.4), dict(_al5[2], start=_t0 + 0.4, ws=_t0 + 0.4)]
+expect(not any("stretched" in c["word"] for c in _af.sound_cuts(_al6, _lv2, -24.0, 0.05, 0.04, 0.12, 3.0)), "a word of normal length is not searched")
 
 if problems:
     print("FAIL")

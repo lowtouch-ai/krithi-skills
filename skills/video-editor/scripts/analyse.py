@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _vlib import hms, load_json, save_json, words_of  # noqa: E402
+from _vlib import filler_cuts, hms, load_json, save_json, words_of  # noqa: E402
 
 
 def silences(path, noise_db, min_d):
@@ -81,6 +81,16 @@ def audio_windows(path, n=4000):
     return out
 
 
+def window_step(ts):
+    """(step, even): the spacing of level windows whose times are printed to 4 decimals. The step is the whole span over the number of
+    gaps, never the median of the printed differences: those are rounded (0.0167 for a true 1/60 s), and the error adds up to about
+    0.12 s a minute, so every cut placed from the levels late in a long recording landed on the wrong sound."""
+    if len(ts) < 2:
+        return 0.02, False
+    step = (ts[-1] - ts[0]) / (len(ts) - 1)
+    return step, max(abs(y - x - step) for x, y in zip(ts, ts[1:])) < 0.004
+
+
 def gaps_from_words(words, total):
     ws = sorted(words, key=lambda w: w["start"])
     gaps = [(ws[i]["end"], ws[i + 1]["start"]) for i in range(len(ws) - 1) if ws[i + 1]["start"] > ws[i]["end"]]
@@ -109,10 +119,11 @@ def main():
         return 1
 
     # 1. gaps in speech, on the combined timeline
-    basis, lead, tail = "silencedetect", None, None
+    basis, lead, tail, td = "silencedetect", None, None, None
     if a.transcript:
         try:
-            ws = words_of(load_json(a.transcript))
+            td = load_json(a.transcript)
+            ws = words_of(td, fillers=True)  # filler sounds count as speech here, so the pauses around them are found as usual
         except (OSError, ValueError) as e:
             print(json.dumps({"ok": False, "error": f"cannot read transcript: {e}"}))
             return 1
@@ -180,11 +191,9 @@ def main():
                 for t_, d_ in audio_windows(c["path"], 800):
                     ts.append(round(c["offset"] + t_, 4))
                     dbs.append(round(d_, 1))
-        diffs = [y - x for x, y in zip(ts, ts[1:])]
-        step = sorted(diffs)[len(diffs) // 2] if diffs else 0.02
-        even = bool(diffs) and max(abs(d_ - step) for d_ in diffs) < 0.004
+        step, even = window_step(ts)
         fine_data = {"threshold_db": round(speech_ref - 15, 1), "speech_db": round(speech_ref, 1), "db": dbs}
-        fine_data.update({"t0": ts[0], "step": round(step, 6)} if even else {"t": ts})
+        fine_data.update({"t0": ts[0], "step": round(step, 9)} if even else {"t": ts})
         from _vlib import Levels
         fine = Levels(fine_data)
 
@@ -229,13 +238,21 @@ def main():
     if tail:
         add(tail[0], tail[1], "tail_out")
 
+    # 2d. filler sounds ("um", "uh"): where to cut each one, checked against the audio
+    fillers = filler_cuts(td, fine, speech_ref) if (td is not None and basis == "transcript") else []
+
     removable = [c for c in cands if not c["keep_suggested"]]
     result = {
         "ok": True, "version": 1, "basis": basis, "duration": round(total, 3),
         "settings": {"min_gap": a.min_gap, "pad": a.pad, "dead_stretch": a.dead_stretch, "motion": round(motion_thr, 4),
                      "speech_level_db": None if speech_ref is None else round(speech_ref, 1), "loud_fraction": a.loud_fraction},
         "candidates": cands,
+        "fillers": fillers,
         "summary": {
+            "fillers": len(fillers),
+            "fillers_cut": sum(f["safe"] for f in fillers),
+            "fillers_cut_seconds": round(sum(f["seconds"] for f in fillers if f["safe"]), 3),
+            "fillers_left": [{"at": f["at"], "word": f["word"], "why": f["reason"]} for f in fillers if not f["safe"]][:20],
             "candidates": len(cands),
             "pauses": sum(c["kind"] == "pause" for c in cands),
             "dead_stretches": sum(c["kind"] == "dead_stretch" for c in cands),

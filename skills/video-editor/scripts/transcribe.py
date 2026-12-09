@@ -11,7 +11,9 @@ DIR/transcript.md (readable, with [hh:mm:ss] markers). Runs locally with faster-
 never leaves the machine. The model downloads on first use (small is about 0.5 GB).
 The audio is transcribed in pieces of about --chunk-seconds (default 30, 0 = one pass), each cut at a pause: Whisper loses
 its place in one long pass (it skips speech or squashes it into stretched words) but not in short ones.
-Results are cached by audio, model, language and chunk size: running again with the same inputs is instant.
+Filler sounds ("um", "uh") are kept in the transcript, because Whisper leaves them out unless shown that they belong (the prompt in VERBATIM);
+the analysis then cuts them and captions and sentences ignore them. --no-verbatim turns that off.
+Results are cached by audio, model, language, chunk size and that setting: running again with the same inputs is instant.
 
 --import accepts Whisper-style JSON (segments[].words[]), a list of {text,startMs,endMs}
 (Remotion / HyperFrames captions), or an SRT file. SRT has phrase timing only, so words are spread
@@ -35,7 +37,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _vlib import (apply_corrections, hms, load_json, merge_fragments, missing_speech_spans, save_json,  # noqa: E402
                    snap_to_sound, sound_threshold, unreliable_spans)
 
-VERSION = 3
+VERSION = 4  # 4: filler sounds (um, uh) are kept in the transcript
+VERBATIM = "Umm, so, uh, I think, you know, uh... yeah, so, um, the thing is, uh, we, um, we do that. "  # shows Whisper that fillers belong in the text; by default it leaves them out
 
 
 def reexec_in_venv():
@@ -72,14 +75,14 @@ def read_wav(path):
     return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
 
-def cache_key(clips, model, language, glossary=(), chunk=0.0):
+def cache_key(clips, model, language, glossary=(), chunk=0.0, verbatim=True):
     h = hashlib.sha256()
     for c in clips:
         p = Path(c["path"])
         h.update(f"{p.name}:{p.stat().st_size}:{c['duration']}".encode())
         with open(p, "rb") as f:
             h.update(f.read(4 << 20))
-    h.update(f"|{model}|{language}|{sorted(glossary)}|c{chunk}|v{VERSION}".encode())
+    h.update(f"|{model}|{language}|{sorted(glossary)}|c{chunk}|v{VERSION}|vb{int(bool(verbatim))}".encode())
     return h.hexdigest()[:16]
 
 
@@ -231,7 +234,7 @@ def split_points(db, step, total, target=30.0, reach=6.0, min_quiet=0.2):
     return cuts
 
 
-def run_whisper(clips, model_name, language, work, glossary=(), corrections=None, notes=None, chunk=30.0):
+def run_whisper(clips, model_name, language, work, glossary=(), corrections=None, notes=None, chunk=30.0, verbatim=True):
     from faster_whisper import WhisperModel
     notes = notes if notes is not None else []
     cpu = os.cpu_count() or 4
@@ -243,7 +246,7 @@ def run_whisper(clips, model_name, language, work, glossary=(), corrections=None
         model = WhisperModel(model_name, device="auto", compute_type="auto", cpu_threads=min(cpu, 8))
     kw = dict(word_timestamps=True, vad_filter=True, vad_parameters={"min_silence_duration_ms": 500},
               condition_on_previous_text=False,
-              initial_prompt=("Terms: " + ", ".join(glossary) + ".") if glossary else None,
+              initial_prompt=((VERBATIM if verbatim else "") + (("Terms: " + ", ".join(glossary) + ".") if glossary else "")) or None,
               hotwords=" ".join(glossary) if glossary else None)
     segments, lang_seen = [], None
     for c in clips:
@@ -342,7 +345,8 @@ def import_transcript(path):
 def to_markdown(t):
     """One line per sentence with its real start time, and long pauses marked (segments can start long before the speech)."""
     from sentences import split
-    words = sorted((w for seg in t["segments"] for w in seg["words"]), key=lambda w: w["start"])
+    from _vlib import is_filler
+    words = sorted((w for seg in t["segments"] for w in seg["words"] if not is_filler(w.get("word", ""))), key=lambda w: w["start"])
     lines = [f"# Transcript ({t['engine']}, {t['granularity']}-level, language {t.get('language') or 'unknown'})",
              "Lines are sentences with exact start times; use transcript.json for exact word edges.", ""]
     for s_ in split(words, 1.0):
@@ -365,6 +369,7 @@ def main():
     ap.add_argument("--glossary", default="", help="comma-separated names/terms Whisper often mishears (e.g. 'lowtouch.ai, Krithi')")
     ap.add_argument("--brand", help="brand.json; its glossary list is added to --glossary, and its corrections (known mishearings) are applied")
     ap.add_argument("--force", action="store_true", help="ignore the cache")
+    ap.add_argument("--no-verbatim", action="store_true", help="do not ask Whisper to keep filler sounds (um, uh); fillers are then neither seen nor cut")
     a = ap.parse_args()
 
     def die(msg, **kw):
@@ -404,7 +409,7 @@ def main():
         corrections = {}
         if a.brand:
             corrections = load_json(a.brand).get("corrections", {}) or {}
-        key = cache_key(clips, a.model, a.language, glossary + sorted(f"{k}=>{v}" for k, v in corrections.items()), a.chunk_seconds)
+        key = cache_key(clips, a.model, a.language, glossary + sorted(f"{k}=>{v}" for k, v in corrections.items()), a.chunk_seconds, not a.no_verbatim)
         if tpath.exists() and not a.force:
             try:
                 old = load_json(tpath)
@@ -421,7 +426,7 @@ def main():
             return die("faster-whisper is not installed", fix="python3 <skill-dir>/scripts/setup_env.py")
         try:
             repair_notes = []
-            segments, lang = run_whisper(clips, a.model, a.language, out_dir / "proxy", glossary, corrections, repair_notes, a.chunk_seconds)
+            segments, lang = run_whisper(clips, a.model, a.language, out_dir / "proxy", glossary, corrections, repair_notes, a.chunk_seconds, not a.no_verbatim)
         except Exception as e:  # model download, decode, memory
             return die(f"transcription failed: {e}")
         t = {"version": VERSION, "engine": "faster-whisper", "model": a.model, "language": lang, "granularity": "word",
