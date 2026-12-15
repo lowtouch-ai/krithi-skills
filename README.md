@@ -854,7 +854,7 @@ The skill first asks which report you need:
 
 **How the numbers are made measurable.** Use cases come from the README, each citing its line. Positive, negative and edge-case scenarios come from the code: every negative or edge scenario cites the `file:line` of the validation, guard, limit or error branch that handles it, so the denominator is not invented. A scenario is covered only by an active Playwright test (not skipped, fixme or conditionally skipped) that drives it and asserts its outcome; links rest on reading the test, never on its title. `coverage.py` rejects citations that do not exist and computes every percentage, so two runs on the same commit give the same figures.
 
-**Documented coverage vs execution.** Static coverage says a test exists that would verify the scenario. Execution results are reported separately, only from an existing Playwright JSON reporter file or JUnit XML, with the time they ran and whether they are older than the HEAD commit. The skill does not run the app or the tests unless you ask (use [`validate-pr`](#validate-pr) for that). It never changes code, tests or the README, and writes only under `docs/test-coverage/` (report, `coverage-map.json`, `test-inventory.json`, `metrics.json`), without committing. Needs Python 3.8+ and git; install `repo-readme-generator` too, for the drift check. Details: [`SKILL.md`](skills/test-coverage/SKILL.md).
+**Documented coverage vs execution.** Static coverage says a test exists that would verify the scenario. Execution results are reported separately, only from an existing Playwright JSON reporter file or JUnit XML, with the time they ran and whether they are older than the HEAD commit. The skill does not run the app or the tests unless you ask (use [`validate-pr`](#validate-pr) for that). It never changes code, tests or the README, and writes only under `docs/test-coverage/` (report, `coverage-map.json`, `test-inventory.json`, `metrics.json`), without committing. Needs Python 3.8+, git and [`repo-readme-generator`](#repo-readme-generator) (it creates the README this skill assesses against). The README check runs first, before any question; when it blocks, the skill gives the exact commands to run next, including installing `repo-readme-generator` if it is missing. Details: [`SKILL.md`](skills/test-coverage/SKILL.md).
 
 ### Install
 
@@ -862,11 +862,17 @@ The skill first asks which report you need:
 $skill-installer install https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/test-coverage
 ```
 
+It needs `repo-readme-generator` as well; install it too if you have not already:
+
+```
+$skill-installer install https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/repo-readme-generator
+```
+
 Then restart Codex.
 
 ### Test
 
-Open Codex in the repository you want to assess and run:
+Open Codex in the repository you want to assess. If it has no README from `repo-readme-generator` yet, create one first with `$repo-readme-generator create the README for this repo` (choose README only). Then run:
 
 ```
 $test-coverage assess the functional test coverage of this repo

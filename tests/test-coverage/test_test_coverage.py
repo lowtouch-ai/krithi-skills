@@ -100,6 +100,16 @@ write(repo, "src/unit.test.ts", "import { describe, it, expect } from 'vitest';\
 # ---------- readme_gate ----------
 r, j = py("readme_gate.py", "--repo", repo, "--readme-skill", tmp / "nowhere")
 expect(r.returncode == 2 and j.get("status") == "missing", f"no README must be `missing` (exit 2): {r.returncode} {j.get('status')}")
+steps = j.get("next_steps", [])
+expect(j.get("readme_generator_installed") is False and steps[:1] == [
+    "$skill-installer install https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/repo-readme-generator"],
+    f"blocked without the generator: install it first: {steps}")
+expect(any(s_.startswith("$repo-readme-generator create") for s_ in steps) and steps[-1].startswith("$test-coverage"),
+       f"next steps: create the README, then re-run the assessment: {steps}")
+expect(not list(repo.rglob("readme-gate.json")), "a blocked gate must not write into the repository")
+r, j = py("readme_gate.py", "--repo", repo, "--readme-skill", root / "skills/repo-readme-generator")
+expect(j.get("readme_generator_installed") is True and not any("skill-installer" in s_ for s_ in j.get("next_steps", [])),
+       f"with the generator installed, no install step: {j.get('next_steps')}")
 write(repo, "readme.md", "# shop\n")
 r, j = py("readme_gate.py", "--repo", repo, "--readme-skill", tmp / "nowhere")
 expect(j.get("status") == "missing" and "exactly README.md" in " ".join(j.get("reasons", [])), "a lower-case readme.md must be called out")

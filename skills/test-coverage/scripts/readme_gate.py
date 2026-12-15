@@ -26,6 +26,7 @@ for _s in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
+INSTALL_URL = "https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/repo-readme-generator"
 MARK = re.compile(r"<!--\s*repo-readme-generator:.*?commit=([0-9a-f]{7,40})(?:.*?date=([0-9-]{10}))?.*?-->")
 # Files whose change cannot alter the documented use cases.
 NOT_FUNCTIONAL = re.compile(
@@ -82,14 +83,25 @@ def main():
     out = {"repo": str(root), "readme": None, "status": None, "footer_commit": None, "footer_date": None,
            "head_commit": git(root, "rev-parse", "HEAD"), "commits_since_footer": None,
            "functional_changes_since_footer": [], "uncommitted_functional_changes": [],
-           "drift": [], "drift_check": None, "reasons": []}
+           "drift": [], "drift_check": None, "reasons": [], "readme_generator_installed": None, "next_steps": []}
+    skill = find_readme_skill(a.readme_skill)
+    out["readme_generator_installed"] = skill is not None
+
+    def blocked(code):
+        """Missing or not generated: tell the developer exactly what to run, installing the generator first if needed."""
+        if not skill:
+            out["next_steps"] += [f"$skill-installer install {INSTALL_URL}", "Restart Codex"]
+        out["next_steps"] += ["$repo-readme-generator create the README for this repo   (choose: README only)",
+                              "$test-coverage assess the functional test coverage of this repo"]
+        print(json.dumps(out, indent=2))
+        return code
 
     readme = root / "README.md"
     if not readme.is_file():
         others = [p.name for p in root.iterdir() if p.is_file() and p.name.lower().startswith("readme")]
         out["status"] = "missing"
         out["reasons"].append("No README.md in the repository root" + (f" (found {', '.join(others)}; it must be named exactly README.md)" if others else ""))
-        print(json.dumps(out, indent=2)); return 2
+        return blocked(2)
     out["readme"] = str(readme)
     text = readme.read_text(encoding="utf-8", errors="replace")
     m = MARK.search(text)
@@ -97,7 +109,7 @@ def main():
         out["status"] = "not-generated"
         out["reasons"].append("README.md has no `<!-- repo-readme-generator: commit=... -->` footer, so it was not produced "
                               "(or verified) by $repo-readme-generator")
-        print(json.dumps(out, indent=2)); return 2
+        return blocked(2)
     out["footer_commit"], out["footer_date"] = m.group(1), m.group(2)
 
     if git(root, "rev-parse", "--is-inside-work-tree") != "true":
@@ -118,7 +130,6 @@ def main():
         if out["uncommitted_functional_changes"]:
             out["reasons"].append(f"{len(out['uncommitted_functional_changes'])} uncommitted functional change(s) are not reflected in the README")
 
-    skill = find_readme_skill(a.readme_skill)
     if skill:
         drift, err = run_drift(skill, root)
         out["drift_check"] = f"ran {skill / 'scripts' / 'check_drift.py'}" if drift is not None else err
