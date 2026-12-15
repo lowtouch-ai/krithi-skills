@@ -1,0 +1,3 @@
+interface:
+  display_name: "status-bar"
+  short_description: "Install a permanent status bar showing repo, branch, PR number, model and context usage against a 200k budget"

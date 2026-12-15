@@ -1,0 +1,3 @@
+interface:
+  display_name: "frontend-design"
+  short_description: "Design new screens and fix UI issues so they match our existing design system: tokens, components, layout, light and dark, and accessibility"

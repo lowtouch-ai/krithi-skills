@@ -35,10 +35,17 @@ Use the module for the classified task type as a source of questions for the **I
 
 ## ui-accessibility
 - Identify the components, templates and styles involved, and whether they are shared.
+- Note whether the repo has a `FRONTEND.md` or `frontend-design.md` at its root (existence check
+  only, step 5b; do not open it). If it exists, this ticket's design choices must follow it. If not,
+  add it to Open questions: the `frontend-design` skill will offer to establish one when the plan is
+  built.
 - Map the issue to the relevant criteria (for example WCAG 2.x success criteria) and the expected fix per element: semantics, labels, names, focus order and visibility, keyboard operation, contrast, ARIA, status messages.
 - Check responsive behavior, zoom/reflow, reduced motion and screen-reader announcements.
 - Plan automated checks and manual checks (keyboard only, screen reader, zoom).
 - Planning item 2 is **Root cause** or **Design approach**, as fits.
+- Tell Codex, in the prompt, to follow the `frontend-design` skill's method and guidelines (tokens,
+  light/dark, type minimums, contrast, drawer/modal conventions) when proposing the fix or screen, and
+  to treat `FRONTEND.md` (if present) as the project's source of truth over any generic default.
 
 ## refactor
 - State the goal and the invariant: behavior must not change.
