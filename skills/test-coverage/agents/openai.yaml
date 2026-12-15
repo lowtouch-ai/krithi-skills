@@ -1,0 +1,3 @@
+interface:
+  display_name: "test-coverage"
+  short_description: "QA-lead functional coverage assessment: README use cases (repo-readme-generator, checked current) mapped to Playwright tests with positive, negative and edge scenarios from the code; evidence-backed coverage %, by area, gaps and recommendations, or a detailed report with a traceability matrix; static coverage kept separate from execution results"
