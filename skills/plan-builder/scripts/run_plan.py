@@ -5,13 +5,15 @@ Usage: run_plan.py --ticket ABC-123 [--root DIR] [--prompt FILE] [--feedback TEX
 
 Runs `codex exec -s read-only --ephemeral -C <root> -o <tmp> -` with the prompt on stdin
 (Codex's own Plan Mode has no non-interactive form; the read-only sandbox plus the prompt's
-PLAN MODE ONLY clause stand in for it). Saves the plan to
+PLAN MODE ONLY clause stand in for it). With KRITHI_AUTONOMOUS=1 (headless, inside a container) it
+passes --dangerously-bypass-approvals-and-sandbox instead, because Codex's sandbox cannot start in a
+container; the container is the boundary and `repo_changed_during_run` is the write check. Saves the plan to
 <root>/docs/plan-prompts/<TICKET>-implementation-plan.md (the previous one is kept as
 <TICKET>-implementation-plan.prev.md), compares `git status` before and after, and checks the
 plan's headings. With --feedback, the previous plan and the reviewer's comments are appended to
 the prompt so Codex revises the plan. Never stages or commits. Prints JSON.
 """
-import argparse, json, re, shutil, subprocess, sys, tempfile
+import argparse, json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 PROMPT_DIR = "docs/plan-prompts"
@@ -81,7 +83,12 @@ def main() -> int:
 
     before = status(root)
     tmp = Path(tempfile.mkdtemp()) / "plan.md"
-    cmd = ["codex", "exec", "-s", "read-only", "--ephemeral", "-C", str(root), "-o", str(tmp), "-"]
+    # Headless Krithi runs (KRITHI_AUTONOMOUS=1) already sit inside a throwaway container, where Codex's own
+    # sandbox cannot start (no user namespaces), so every command fails. There the container is the boundary and
+    # `repo_changed_during_run` (git status before/after) is the write check. Everywhere else: read-only sandbox.
+    sandbox = (["--dangerously-bypass-approvals-and-sandbox"] if os.environ.get("KRITHI_AUTONOMOUS") == "1"
+               else ["-s", "read-only"])
+    cmd = ["codex", "exec", *sandbox, "--ephemeral", "-C", str(root), "-o", str(tmp), "-"]
     try:
         r = subprocess.run(cmd, input=text, capture_output=True, text=True, timeout=a.timeout, cwd=str(root))
     except subprocess.TimeoutExpired:
