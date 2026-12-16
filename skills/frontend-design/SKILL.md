@@ -28,6 +28,20 @@ Two layers work together:
 | `references/checklist.md` | The review checklist for new screens and fixes |
 | `scripts/frontend_standard.py` | Checks for and writes the standard file. See Step 0. |
 
+## Autonomous mode (Krithi headless runs)
+
+Active when the request contains `autonomous`, or the environment has `KRITHI_AUTONOMOUS=1`. In this mode **nothing is asked of a human**: every question or approval point in this skill is answered by the rule below, the answer is recorded in the output under "Automated decisions", and the run continues. Krithi's own gates (G1 plan approval, G2 review policy) are the real approvals; the host workflow performs them, not this skill.
+
+- **Step 0, file present:** read it and proceed (unchanged).
+- **Step 0, file missing:** use, in order, a link given in the request or ticket, then references given in the request; otherwise scan the code and write the standard with `frontend_standard.py write --source scan --approved`. For this run, the request containing `autonomous` is the approval; the new file appears in the PR diff, where it is reviewed. Record the source in "Automated decisions".
+- **Unclear UI request:** choose the interpretation that best matches the ticket's wording and label it an assumption. It is a blocker only if two interpretations would change different screens.
+
+**Blocker protocol.** The only permitted stop is a blocker: a requirement or input that is missing, contradictory or unreadable such that the work cannot be done or judged without guessing, or a missing capability (no repository access, no credentials, tooling that cannot be installed unattended). Do not guess past a blocker. Stop, make no further changes, and print as the **last line** of the output one JSON object:
+
+`KRITHI_BLOCKER {"blocker": true, "step": "<step>", "question": "<the single question that unblocks>", "needs": "requirements|plan|access"}`
+
+Everything else (naming, scope, branch, wording, ordering, optional settings) is decided by the rules here and never raised as a question. Autonomous mode never relaxes the hard rules: no secrets, no force-push, no history rewriting, no discarding of existing work, no pushing to a default or protected branch.
+
 ## Step 0: Read the project's design standard
 
 Before Mode 1 or Mode 2, look for a single standard file at the repo root: **`FRONTEND.md`**

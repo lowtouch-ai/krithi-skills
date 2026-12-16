@@ -7,6 +7,20 @@ description: Audit the security of an application from its source code only (sta
 
 Reads a repository and produces a client-ready report: executive summary, numbered sections (4.1 to 4.13), a tabular control checklist per domain (No., Issue, Status, Evidence), detailed findings with fixes, compliance mapping and a remediation roadmap. A scanner finds candidates; **you read the code and decide what is real**.
 
+## Autonomous mode (Krithi headless runs)
+
+Active when the request contains `autonomous`, or the environment has `KRITHI_AUTONOMOUS=1`. In this mode **nothing is asked of a human**: every question or approval point in this skill is answered by the rule below, the answer is recorded in the output under "Automated decisions", and the run continues. Krithi's own gates (G1 plan approval, G2 review policy) are the real approvals; the host workflow performs them, not this skill.
+
+- **Step 0 branch:** if the request names a branch, use it; otherwise stay on the current branch (Krithi has already checked one out). Only if on the default or a protected branch, create `security/audit-<YYYYMMDD>`. Never checkout over uncommitted work: the report folder is new files only, so uncommitted files stay as they are and are listed in the report.
+- **Application name, customer, FTI scope:** take them from the request, then `README`/`AGENTS.md`, else the repo name; FTI in scope = unknown, state it as an assumption in the report. Full scan with default options.
+- **Second blind read, overrides, accepted risks:** perform them yourself; never wait for a person.
+
+**Blocker protocol.** The only permitted stop is a blocker: a requirement or input that is missing, contradictory or unreadable such that the work cannot be done or judged without guessing, or a missing capability (no repository access, no credentials, tooling that cannot be installed unattended). Do not guess past a blocker. Stop, make no further changes, and print as the **last line** of the output one JSON object:
+
+`KRITHI_BLOCKER {"blocker": true, "step": "<step>", "question": "<the single question that unblocks>", "needs": "requirements|plan|access"}`
+
+Everything else (naming, scope, branch, wording, ordering, optional settings) is decided by the rules here and never raised as a question. Autonomous mode never relaxes the hard rules: no secrets, no force-push, no history rewriting, no discarding of existing work, no pushing to a default or protected branch.
+
 ## Hard rules
 
 1. **Static only.** Read files and run the bundled scripts. Make no network calls: no `curl`, `npm audit`, `pip install`, `pip-audit`, web fetches, or requests to the application or its environments. Do not start the app, containers or databases, and do not install dependencies. Local `git` commands are fine.

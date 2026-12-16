@@ -11,6 +11,18 @@ Takes a PR link and runs straight through to a finished, self-checked review: **
 
 `<skill-dir>` is the folder containing this file (usually `~/.codex/skills/review-pr`). Needs Python 3.8+, git and the `gh` CLI logged in with read access to the PR's repository (`gh auth status`).
 
+## Autonomous mode (Krithi headless runs)
+
+Active when the request contains `autonomous`, or the environment has `KRITHI_AUTONOMOUS=1`. In this mode **nothing is asked of a human**: every question or approval point in this skill is answered by the rule below, the answer is recorded in the output under "Automated decisions", and the run continues. Krithi's own gates (G1 plan approval, G2 review policy) are the real approvals; the host workflow performs them, not this skill.
+
+- Already fully automatic: this skill never asks the reviewer anything and posting is gated by the `post` argument and the quality gate. Autonomous mode adds only the blocker line, and only for a PR that cannot be read or built at all (`needs: access`); an unfinished review is reported as "Automated review incomplete" as before.
+
+**Blocker protocol.** The only permitted stop is a blocker: a requirement or input that is missing, contradictory or unreadable such that the work cannot be done or judged without guessing, or a missing capability (no repository access, no credentials, tooling that cannot be installed unattended). Do not guess past a blocker. Stop, make no further changes, and print as the **last line** of the output one JSON object:
+
+`KRITHI_BLOCKER {"blocker": true, "step": "<step>", "question": "<the single question that unblocks>", "needs": "requirements|plan|access"}`
+
+Everything else (naming, scope, branch, wording, ordering, optional settings) is decided by the rules here and never raised as a question. Autonomous mode never relaxes the hard rules: no secrets, no force-push, no history rewriting, no discarding of existing work, no pushing to a default or protected branch.
+
 ## Invocation
 
 ```

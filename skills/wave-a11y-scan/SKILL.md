@@ -7,6 +7,18 @@ description: Scan a project's source code for accessibility problems using the W
 
 Reads source files, applies the WAVE rule set (110 items, six categories) plus 37 extra source checks (Mass.gov checklist, axe-core, WCAG 2.2, WCAG 2.1 and React/Material-UI), and writes a Markdown, HTML and JSON report. Every finding has a file and line and carries its WCAG 2.x success criteria and a Section 508 note. No browser, network or install is needed: it needs only Python 3.
 
+## Autonomous mode (Krithi headless runs)
+
+Active when the request contains `autonomous`, or the environment has `KRITHI_AUTONOMOUS=1`. In this mode **nothing is asked of a human**: every question or approval point in this skill is answered by the rule below, the answer is recorded in the output under "Automated decisions", and the run continues. Krithi's own gates (G1 plan approval, G2 review policy) are the real approvals; the host workflow performs them, not this skill.
+
+- Already runs without questions. Scan the whole repository (or the path in the request) with every format. A path that does not exist is a blocker (`needs: requirements`).
+
+**Blocker protocol.** The only permitted stop is a blocker: a requirement or input that is missing, contradictory or unreadable such that the work cannot be done or judged without guessing, or a missing capability (no repository access, no credentials, tooling that cannot be installed unattended). Do not guess past a blocker. Stop, make no further changes, and print as the **last line** of the output one JSON object:
+
+`KRITHI_BLOCKER {"blocker": true, "step": "<step>", "question": "<the single question that unblocks>", "needs": "requirements|plan|access"}`
+
+Everything else (naming, scope, branch, wording, ordering, optional settings) is decided by the rules here and never raised as a question. Autonomous mode never relaxes the hard rules: no secrets, no force-push, no history rewriting, no discarding of existing work, no pushing to a default or protected branch.
+
 ## Run a scan
 
 **Invoking the skill by name is enough: run a full scan with no questions about options.** With no path given, scan the whole current repository (`.`), with every format and every finding listed. Only ask the user something if the repository path is genuinely unclear.

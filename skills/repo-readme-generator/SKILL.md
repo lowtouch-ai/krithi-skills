@@ -7,6 +7,20 @@ description: Create or update a repository's documentation from verified evidenc
 
 Produces consistent, architecture-focused documentation grounded in what the repository actually contains. Act as a senior software architect and developer-experience engineer: be accurate before being complete. Two scopes: a single README, or a full documentation suite that gives a developer or coding agent everything needed to work on the project.
 
+## Autonomous mode (Krithi headless runs)
+
+Active when the request contains `autonomous`, or the environment has `KRITHI_AUTONOMOUS=1`. In this mode **nothing is asked of a human**: every question or approval point in this skill is answered by the rule below, the answer is recorded in the output under "Automated decisions", and the run continues. Krithi's own gates (G1 plan approval, G2 review policy) are the real approvals; the host workflow performs them, not this skill.
+
+- **Scope and mode** (README only / standard / full; create / update): use the request; if it says nothing, `standard`, and `update` when a README or docs already exist, else `create`.
+- **Step 0 branch:** use the request's branch, else stay on the current one; only on the default or a protected branch create `docs/readme-<YYYYMMDD>`. Uncommitted files stay uncommitted and are listed in the report; never checkout over them.
+- **Writes outside the allowed paths, Mermaid rendering, installs, network:** not done; record "not run" and mark the affected claims `TBD`.
+
+**Blocker protocol.** The only permitted stop is a blocker: a requirement or input that is missing, contradictory or unreadable such that the work cannot be done or judged without guessing, or a missing capability (no repository access, no credentials, tooling that cannot be installed unattended). Do not guess past a blocker. Stop, make no further changes, and print as the **last line** of the output one JSON object:
+
+`KRITHI_BLOCKER {"blocker": true, "step": "<step>", "question": "<the single question that unblocks>", "needs": "requirements|plan|access"}`
+
+Everything else (naming, scope, branch, wording, ordering, optional settings) is decided by the rules here and never raised as a question. Autonomous mode never relaxes the hard rules: no secrets, no force-push, no history rewriting, no discarding of existing work, no pushing to a default or protected branch.
+
 ## Hard rules
 
 1. **Evidence only.** Every component, command, port, variable, endpoint, dependency and design claim must come from a file you read. If you cannot verify it, write `TBD` (unknown) or `Planned` (documented intent, not implemented). Design rationale you infer from code is labeled `Source: inferred from code`; never present it as the authors' intent.

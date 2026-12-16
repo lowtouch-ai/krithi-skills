@@ -9,6 +9,20 @@ Produces a client-ready migration or modernisation estimate for the repository y
 
 **Where each part comes from.** PRD content and the quality check follow Kriti-REQ (`kriti_req` in `agent_workflows`): use-case grouping, the fixed per-use-case sections, source citations, plain-English prose, confidence percentages, and the independent gap analysis with automatic rework above a 30% gap. Story breakdown and sprint planning belong to Kriti-PLAN, which is not built yet, so the story and sprint rules below are this skill's, taken from the agreed estimation method.
 
+## Autonomous mode (Krithi headless runs)
+
+Active when the request contains `autonomous`, or the environment has `KRITHI_AUTONOMOUS=1`. In this mode **nothing is asked of a human**: every question or approval point in this skill is answered by the rule below, the answer is recorded in the output under "Automated decisions", and the run continues. Krithi's own gates (G1 plan approval, G2 review policy) are the real approvals; the host workflow performs them, not this skill.
+
+- **Existing `OUT` files:** write a new run folder with a UTC timestamp suffix; never replace or stop.
+- **The "ask once" questions** (target differs from the standard architecture, retired code, scope): assume the standard target and nothing retired; list these as assumptions in the summary.
+- **Different numbers requested by the client:** keep Krithi's standard numbers and state that the summary matches the standard estimate.
+
+**Blocker protocol.** The only permitted stop is a blocker: a requirement or input that is missing, contradictory or unreadable such that the work cannot be done or judged without guessing, or a missing capability (no repository access, no credentials, tooling that cannot be installed unattended). Do not guess past a blocker. Stop, make no further changes, and print as the **last line** of the output one JSON object:
+
+`KRITHI_BLOCKER {"blocker": true, "step": "<step>", "question": "<the single question that unblocks>", "needs": "requirements|plan|access"}`
+
+Everything else (naming, scope, branch, wording, ordering, optional settings) is decided by the rules here and never raised as a question. Autonomous mode never relaxes the hard rules: no secrets, no force-push, no history rewriting, no discarding of existing work, no pushing to a default or protected branch.
+
 ## Estimation rules (fixed)
 
 | Rule | Value |

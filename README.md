@@ -921,3 +921,7 @@ Delete the skill folder ~/.codex/skills/appsec-static-audit
 ```
 
 Codex runs the delete for you. The folder is outside your project, so Codex asks you to approve the command. Restart Codex afterwards so the skill list refreshes. Do not remove the skills in `~/.codex/skills/.system/` (for example `skill-installer`); Codex manages those. If you use Codex inside WSL, the skills live in the WSL home directory, not the Windows one.
+
+## Autonomous mode (Krithi)
+
+Every skill has an `Autonomous mode` section. When the request contains `autonomous` (or `KRITHI_AUTONOMOUS=1`), no question is asked: each checkpoint uses a default rule and is recorded under "Automated decisions". The only stop is a blocker, reported as a final line `KRITHI_BLOCKER {"blocker": true, "step": ..., "question": ..., "needs": "requirements|plan|access"}`. Branch: `krithi/autonomous`.

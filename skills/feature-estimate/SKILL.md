@@ -11,6 +11,20 @@ Turns customer input into a client-ready estimate for changes to an application:
 
 **Read before starting:** `references/feature-delta.md`, then `<me>/SKILL.md` (estimation rules, hard rules, workflow) and `<me>/references/prd-templates.md`, `review-template.md` and `target-architecture.md`. Follow them as written, with these substitutions: `OUT` is `docs/feature-estimate/`; "the application" is the set of changes requested; the high-level PRD's Overview describes the requested changes and why; "code you read" includes the customer input.
 
+## Autonomous mode (Krithi headless runs)
+
+Active when the request contains `autonomous`, or the environment has `KRITHI_AUTONOMOUS=1`. In this mode **nothing is asked of a human**: every question or approval point in this skill is answered by the rule below, the answer is recorded in the output under "Automated decisions", and the run continues. Krithi's own gates (G1 plan approval, G2 review policy) are the real approvals; the host workflow performs them, not this skill.
+
+- **Existing `OUT` files:** write a new run folder with a UTC timestamp suffix; never replace or stop.
+- **The "ask once" questions** (customer/application name, missing inputs, retired code): use the request, then the repo name; assume no missing inputs and no retired code, and list those as assumptions.
+- **Ticket links you cannot open:** use the text supplied with the request; if none, that ticket is a blocker only when no other requirement remains.
+
+**Blocker protocol.** The only permitted stop is a blocker: a requirement or input that is missing, contradictory or unreadable such that the work cannot be done or judged without guessing, or a missing capability (no repository access, no credentials, tooling that cannot be installed unattended). Do not guess past a blocker. Stop, make no further changes, and print as the **last line** of the output one JSON object:
+
+`KRITHI_BLOCKER {"blocker": true, "step": "<step>", "question": "<the single question that unblocks>", "needs": "requirements|plan|access"}`
+
+Everything else (naming, scope, branch, wording, ordering, optional settings) is decided by the rules here and never raised as a question. Autonomous mode never relaxes the hard rules: no secrets, no force-push, no history rewriting, no discarding of existing work, no pushing to a default or protected branch.
+
 ## Estimation rules
 
 Identical to migration-estimate and fixed: 5 stories per sprint rounded up per detailed PRD, 2 engineers in both timelines, human team 10 working days per sprint, Krithi 2, sprints one after another, development and testing only, QA sign-off, production deployment and data migration listed separately, about 20% go-live allowance marked as an approximation. The numbers are computed by `scripts/estimate.py` (which runs migration-estimate's); never write a sprint count, week count or total by hand. If the user asks for different numbers, say the summary would no longer match Krithi's standard estimate and confirm first.

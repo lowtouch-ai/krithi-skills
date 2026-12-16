@@ -17,6 +17,22 @@ Everything runs on the user's machine; nothing is uploaded, with one exception: 
 
 `<skill-dir>` is the folder containing this file (for example `~/.codex/skills/video-editor` or `~/.claude/skills/video-editor`). Scripts are `python3 <skill-dir>/scripts/<name>.py` and print JSON. Most need only Python 3.8+ and call ffmpeg; `transcribe.py` and `render_shorts.py` also need packages that `setup_env.py` installs into a virtualenv, which the scripts find on their own. Detail for each step is in `references/`.
 
+## Autonomous mode (Krithi headless runs)
+
+Active when the request contains `autonomous`, or the environment has `KRITHI_AUTONOMOUS=1`. In this mode **nothing is asked of a human**: every question or approval point in this skill is answered by the rule below, the answer is recorded in the output under "Automated decisions", and the run continues. Krithi's own gates (G1 plan approval, G2 review policy) are the real approvals; the host workflow performs them, not this skill.
+
+- **Dependencies:** never install unattended. If `ok` is false, that is a blocker (`needs: access`) listing the `install_plan`.
+- **Missing details** (style, speaker names and titles, brand): use the request, else the defaults (`reel` style, default brand, no lower thirds, no names invented).
+- **⏸ Approve the cuts / clips / script and scene plan:** write the list to the job folder, validate it, and continue to render using the skill's own validation and the "Review the words" checks as the gate. Never render a list that failed validation.
+- **Promo voice step (sends the script to HeyGen):** skipped unless the request says `heygen`; otherwise stop after the approved-by-validation script and scene plan and report that the voice step was not run.
+- **Promo with a missing number or claim:** a blocker (`needs: requirements`); never fill it in.
+
+**Blocker protocol.** The only permitted stop is a blocker: a requirement or input that is missing, contradictory or unreadable such that the work cannot be done or judged without guessing, or a missing capability (no repository access, no credentials, tooling that cannot be installed unattended). Do not guess past a blocker. Stop, make no further changes, and print as the **last line** of the output one JSON object:
+
+`KRITHI_BLOCKER {"blocker": true, "step": "<step>", "question": "<the single question that unblocks>", "needs": "requirements|plan|access"}`
+
+Everything else (naming, scope, branch, wording, ordering, optional settings) is decided by the rules here and never raised as a question. Autonomous mode never relaxes the hard rules: no secrets, no force-push, no history rewriting, no discarding of existing work, no pushing to a default or protected branch.
+
 ## Hard rules
 
 1. **Never modify the user's source files.** Work on copies and proxies. A render never overwrites an earlier one: use a new output folder each time.

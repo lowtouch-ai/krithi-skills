@@ -9,6 +9,20 @@ Act as an experienced QA lead doing an independent review: skeptical of test tit
 
 `<skill-dir>` is the folder containing this file (usually `~/.codex/skills/test-coverage`). Needs Python 3.8+ and git. `repo-readme-generator` must be installed next to it: it creates the README this skill assesses against, and its drift check is part of the gate. Run the scripts from the repository root.
 
+## Autonomous mode (Krithi headless runs)
+
+Active when the request contains `autonomous`, or the environment has `KRITHI_AUTONOMOUS=1`. In this mode **nothing is asked of a human**: every question or approval point in this skill is answered by the rule below, the answer is recorded in the output under "Automated decisions", and the run continues. Krithi's own gates (G1 plan approval, G2 review policy) are the real approvals; the host workflow performs them, not this skill.
+
+- **Step 0 gate:** `current` proceeds. `stale` proceeds, with the report marked "README stale: use cases may be incomplete" and the changed files listed under limits. `missing` or `not-generated` is a **blocker** (`needs: requirements`, question: "Generate the README with repo-readme-generator first"); write no file.
+- **Step 1 which report:** produce the detailed report (it contains the high-level summary) unless the request names one.
+- **Results path:** use the request's, else an existing results file found by the search; if none, assess statically and say so.
+
+**Blocker protocol.** The only permitted stop is a blocker: a requirement or input that is missing, contradictory or unreadable such that the work cannot be done or judged without guessing, or a missing capability (no repository access, no credentials, tooling that cannot be installed unattended). Do not guess past a blocker. Stop, make no further changes, and print as the **last line** of the output one JSON object:
+
+`KRITHI_BLOCKER {"blocker": true, "step": "<step>", "question": "<the single question that unblocks>", "needs": "requirements|plan|access"}`
+
+Everything else (naming, scope, branch, wording, ordering, optional settings) is decided by the rules here and never raised as a question. Autonomous mode never relaxes the hard rules: no secrets, no force-push, no history rewriting, no discarding of existing work, no pushing to a default or protected branch.
+
 ## Hard rules
 
 1. **The README is the test basis, and it must be current.** Never assess against a README that `$repo-readme-generator` did not produce, or one that is stale, without the developer's explicit choice (step 0).

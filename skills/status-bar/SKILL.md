@@ -11,6 +11,18 @@ Shows, in the footer of every session, in this order: **repo · branch · PR num
 
 **Pick the host first:** if you are running inside Claude Code, use the Claude Code section (`--host claude`). If you are running inside Codex, use the Codex section. Never run the default command from Claude Code, because it would edit the Codex config instead.
 
+## Autonomous mode (Krithi headless runs)
+
+Active when the request contains `autonomous`, or the environment has `KRITHI_AUTONOMOUS=1`. In this mode **nothing is asked of a human**: every question or approval point in this skill is answered by the rule below, the answer is recorded in the output under "Automated decisions", and the run continues. Krithi's own gates (G1 plan approval, G2 review policy) are the real approvals; the host workflow performs them, not this skill.
+
+- Already non-interactive. Nothing changes.
+
+**Blocker protocol.** The only permitted stop is a blocker: a requirement or input that is missing, contradictory or unreadable such that the work cannot be done or judged without guessing, or a missing capability (no repository access, no credentials, tooling that cannot be installed unattended). Do not guess past a blocker. Stop, make no further changes, and print as the **last line** of the output one JSON object:
+
+`KRITHI_BLOCKER {"blocker": true, "step": "<step>", "question": "<the single question that unblocks>", "needs": "requirements|plan|access"}`
+
+Everything else (naming, scope, branch, wording, ordering, optional settings) is decided by the rules here and never raised as a question. Autonomous mode never relaxes the hard rules: no secrets, no force-push, no history rewriting, no discarding of existing work, no pushing to a default or protected branch.
+
 ## Codex
 
 Codex has no plain script hook, but it has an experimental **Custom status line**: a small local MCP server that Codex polls for the footer. `scripts/codex_provider.py` is that server. It shows `repo · branch · #PR or no-pr · model · ctx 84K (42%)`, where the percent is tokens ÷ 200,000 and is **not capped** (300K shows `150%`; green, yellow from 80%, red from 100%). The repo is the project folder name. The PR number is looked up in the background and appears a few seconds after the first render.
