@@ -13,6 +13,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
 script = str(root / "skills/frontend-design/scripts/frontend_standard.py")
+skill_md = (root / "skills/frontend-design/SKILL.md").read_text()
 problems = []
 
 
@@ -99,6 +100,15 @@ r = run("write", "--root", str(repo), "--source", "references", "--content-file"
 expect(r.returncode != 0, "writing over an existing standard without --force must be refused", r.stdout)
 r = run("write", "--root", str(repo), "--source", "references", "--content-file", str(summary), "--force")
 expect(r.returncode == 0, "writing over an existing standard with --force must succeed", r.stdout + r.stderr)
+
+# ---- Contract: Step 0's ask is mandatory regardless of task size (not just script behavior,
+#      a prose rule a model could otherwise reason its way out of for a "trivial" request)
+expect("no matter how small" in skill_md,
+       "SKILL.md must state Step 0's ask applies no matter how small the request")
+expect("reusable patterns or styles to copy" in skill_md,
+       "SKILL.md must explicitly reject 'there are existing patterns to reuse' as a reason to skip the ask")
+expect("only thing that makes Step 0 silent is the file already existing" in skill_md,
+       "SKILL.md must name file-exists as the only silent case, so no other exception can be read in")
 
 if problems:
     print(f"{len(problems)} problem(s):")

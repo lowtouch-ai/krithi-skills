@@ -36,6 +36,14 @@ apps and come from one place, so this file is the project's source of truth for 
 overrides `guidelines.md`, `layout.md` and `design-method.md` wherever it speaks, and feeds "Find the
 design system" in Mode 1 step 2 and Mode 2 step 2.
 
+**This step runs for every request, no matter how small.** Do not skip the ask in Case 2 because
+the change looks trivial, because the project already has reusable patterns or styles to copy, or
+because the task doesn't seem to need a visual decision. "The repo has existing styles to reuse" is
+not a reason to proceed silently: `FRONTEND.md` is about recording the project's standard once, for
+every future run and every other app that shares it, not about whether this one task needs it. The
+only thing that makes Step 0 silent is the file already existing (Case 1). If it is missing, ask —
+every time, including a request later in the same conversation if the file still was not created.
+
 Check first:
 ```bash
 python3 <skill-dir>/scripts/frontend_standard.py check --root <repo root>
