@@ -1,0 +1,3 @@
+interface:
+  display_name: "get-ticket"
+  short_description: "Fetch a Jira or GitHub ticket by key, number or URL as one normalized record"

@@ -1,0 +1,3 @@
+interface:
+  display_name: "create-ticket"
+  short_description: "Create a story, task, bug or sub-task in Jira or GitHub Issues, after your yes"

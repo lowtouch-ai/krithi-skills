@@ -145,6 +145,17 @@ After the report, the reviewer may ask for any of the following, in any order. H
   python3 <skill-dir>/scripts/commit_tests.py prepare --run <run> --worktree <wt> -- <plan> <specs> <fixtures> [<playwright.config.ts> <package.json> <lockfile>]
   ```
   Show the reviewer `report/test-changes.patch` (or the stat and the full new files) and ask: **⏸ Commit these test changes to the PR? (yes / no)**. Only on yes, write a commit message (`test(e2e): add validation plan and Playwright tests for PR #<n>` with the TCs, the requirements covered, and the run result) and `commit_tests.py commit --run <run> --worktree <wt> --sha256 <hash> --message-file <file>`. Then ask separately: **⏸ Push this commit to `<head branch>` on `<head repo>`? (yes / no)**, and only on yes `commit_tests.py push --run <run> --worktree <wt> --sha256 <hash>`. A fork PR without maintainer edits, or a head that moved, is refused: hand over `report/test-changes.patch` instead and say why.
+- **Update the ticket**: offer this once, after the first report and after every retest. Look up
+  `update-ticket` and `create-ticket` the way `feature-estimate` looks up `migration-estimate`
+  (`$KRITHI_UPDATE_TICKET`/`$KRITHI_CREATE_TICKET`, a sibling skill folder, then
+  `~/.codex/skills/<name>` or `~/.claude/skills/<name>`). If neither is installed, or `get-ticket`'s
+  sign-in check fails, say so in one line and skip; nothing else here depends on it. Otherwise ask:
+  > Shall I post this validation result (status, defect counts, run link) as a comment on the
+  > ticket, and log each confirmed application defect as its own ticket?
+  On yes, run `update-ticket --commit` with the result as the comment, and offer `create-ticket
+  --commit` for each confirmed (non-pre-existing) application defect individually, showing its
+  preview and waiting for a yes before creating it. On a retest, mention in the comment which
+  defects from the previous run are now Resolved.
 - **Retest after fixes**: when the author pushes fixes, start a **new run** from step 0 (the previous run's evidence stays untouched). Reuse and update the same plan and tests (from the PR branch if they were pushed, otherwise re-apply the previous run's `report/test-changes.patch` in the new worktree). After executing and triaging:
   ```bash
   python3 <skill-dir>/scripts/defects.py compare --run <new run> --previous <previous run> --markdown
@@ -153,7 +164,7 @@ After the report, the reviewer may ask for any of the following, in any order. H
 
 ## 11. Final summary
 
-Status and reasons; PR identity and tested commit; requirements coverage; passed/failed/blocked/skipped counts; defects by severity; blockers and limitations; manual verification still needed; test changes (committed SHA / pushed branch / patch only); and the paths: run folder, `report/validation-report.md`, `metadata.json`, the plan and specs.
+Status and reasons; PR identity and tested commit; requirements coverage; passed/failed/blocked/skipped counts; defects by severity; blockers and limitations; manual verification still needed; test changes (committed SHA / pushed branch / patch only); ticket update (posted, follow-up defects filed, or why not); and the paths: run folder, `report/validation-report.md`, `metadata.json`, the plan and specs.
 
 ## 12. Cleanup (always)
 
@@ -171,3 +182,7 @@ Status and reasons; PR identity and tested commit; requirements coverage; passed
 - `scripts/commit_tests.py`: test-only, hash-approved commit and fast-forward push to the PR branch.
 - `references/test-planning.md`, `references/playwright-guide.md`, `references/app-launch.md`, `references/defect-guide.md`, `references/report-template.md`.
 - `templates/validate-fixtures.ts`, `templates/conftest_validate.py`, `templates/playwright.config.ts`.
+
+Step 10's "Update the ticket" calls the separate `update-ticket` and `create-ticket` skills (and,
+through them, `get-ticket`'s sign-in check); it degrades to "say so and skip" when they aren't
+installed.

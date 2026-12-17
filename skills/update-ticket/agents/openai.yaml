@@ -1,0 +1,3 @@
+interface:
+  display_name: "update-ticket"
+  short_description: "Edit fields, comment, change status or link a PR on a Jira/GitHub ticket, after your yes"

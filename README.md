@@ -27,6 +27,9 @@ The skills in this repository are reusable building blocks for that kind of work
 | [`appsec-static-audit`](#appsec-static-audit) | Source-code-only security audit of one repository or several (OWASP, SSO, secrets, dependencies and SBOM, IaC, CI/CD, PII/FTI) with a timestamped enterprise report, SARIF output and a CI gate, mapped to NIST 800-53, IRS Pub 1075 and EOTSS. |
 | [`wave-a11y-scan`](#wave-a11y-scan) | WAVE-style accessibility scan of a project's source code with a client-ready report (WCAG 2.2, Section 508 note). |
 | [`plan-builder`](#plan-builder) | Turns a ticket (text, screenshot, HTML, Markdown, logs) into a ready-to-paste Codex Plan Mode prompt; supporting artifacts are saved under `~/.krithi/<TICKET>/` (outside the repo) and referenced by verified absolute paths; the prompt is saved under `docs/plan-prompts/`. |
+| [`get-ticket`](#get-ticket) | Pulls one ticket by key, number or URL from Jira Cloud or GitHub Issues (ServiceNow planned) as one normalized record: title, description, type, status, priority, assignee, labels, acceptance criteria, comments, attachments, links and parent/epic. Checks and, with your yes, sets up `acli`/`gh` and sign-in the first time either is needed. |
+| [`create-ticket`](#create-ticket) | Creates a story, task, bug or sub-task in Jira, or a labelled issue in GitHub; shows the full ticket and waits for a yes before creating anything. Reuses `get-ticket`'s adapters; needs it installed. |
+| [`update-ticket`](#update-ticket) | Edits fields, adds a comment, changes status or links a PR on a Jira/GitHub ticket; shows a before/after diff and waits for a yes before writing anything. Reuses `get-ticket`'s adapters; needs it installed. |
 | [`migration-estimate`](#migration-estimate) | Reads a codebase and estimates migration or modernisation effort the Krithi way: high-level PRD, detailed PRDs, stories and sprints, with a human-team vs Krithi timeline side by side, an approximate go-live allowance, and a self-review for coverage; all Markdown under `docs/migration-estimate/`. It plans every migration onto Krithi's standard architecture (FastAPI, PostgreSQL, Redis, Next.js, Airflow; our AI stack when the app has AI agents). It also estimates the effort to fix an accessibility report and a security audit (`docs/remediation-estimate/`). |
 | [`feature-estimate`](#feature-estimate) | Turns customer emails, meeting notes, bug reports, tickets and user stories into a requirements register (with traceability to the input), high-level and detailed PRDs, stories and sprints, estimated for a human team vs Krithi. It follows `migration-estimate` exactly and runs its scripts; only the input and the code scope differ (documented in `references/feature-delta.md`). Writes `docs/feature-estimate/`. Needs `migration-estimate` installed. |
 | [`prepare-pr`](#prepare-pr) | Takes finished, tested work to a pull request: reviews the change (bugs, security, quality, performance, requirements) and fixes what you approve, runs the tests, updates only the docs the change affects, checks the branch name fits the work, commits only in-scope files with a detailed message, then asks before pushing and opening the PR. |
@@ -218,7 +221,7 @@ Files the skill wrote into your projects (`docs/a11y-report/`) are not removed w
 
 ## plan-builder
 
-Converts a ticket for a bug, enhancement, new feature, removal, UI/accessibility change or refactor into a complete Codex Plan Mode prompt. It asks for the ticket number and any supporting artifacts, saves the artifacts to `~/.krithi/<TICKET>/` (outside the repository, checksum-verified, referenced by absolute path), writes `docs/plan-prompts/<TICKET>-codex-plan-prompt.md`, and tells Codex to investigate, analyze impact, dependencies, implementation strategy, risks and tests while staying in Plan Mode without modifying code. It then runs that prompt automatically in a read-only `codex exec` session, saves the plan to `docs/plan-prompts/<TICKET>-implementation-plan.md`, shows the full plan and asks whether to **build it** or **change it** (changes re-run the plan with your comments; build asks about the branch, then implements the approved plan, without committing). Details: [`SKILL.md`](skills/plan-builder/SKILL.md).
+Converts a ticket for a bug, enhancement, new feature, removal, UI/accessibility change or refactor into a complete Codex Plan Mode prompt. If [`get-ticket`](#get-ticket) is installed and signed in, it fetches the ticket automatically instead of asking you to paste it; otherwise it asks for the ticket number and any supporting artifacts, saves the artifacts to `~/.krithi/<TICKET>/` (outside the repository, checksum-verified, referenced by absolute path), writes `docs/plan-prompts/<TICKET>-codex-plan-prompt.md`, and tells Codex to investigate, analyze impact, dependencies, implementation strategy, risks and tests while staying in Plan Mode without modifying code. It then runs that prompt automatically in a read-only `codex exec` session, saves the plan to `docs/plan-prompts/<TICKET>-implementation-plan.md`, shows the full plan and asks whether to **build it** or **change it** (changes re-run the plan with your comments; build asks about the branch, then implements the approved plan, without committing). Details: [`SKILL.md`](skills/plan-builder/SKILL.md).
 
 ### Install
 
@@ -263,6 +266,116 @@ rm -rf ~/.codex/skills/plan-builder
 ```
 
 Files the skill wrote (`~/.krithi/<TICKET>/` artifacts and `docs/plan-prompts/` prompts in your projects) are not removed with the skill.
+
+## get-ticket
+
+Pulls one ticket by its key, number or URL from Jira Cloud or GitHub Issues (ServiceNow planned) and returns it as one normalized record, whatever system it came from: title, description, type, status, priority, assignee, labels, acceptance criteria, comments, attachments, linked items and the parent or epic. It detects the system from what it's given (a Jira key like `ABC-123` or an `atlassian.net` link means Jira; `#123`, `owner/repo#123` or a `github.com` issue link means GitHub) and falls back to the repo's configured default in `~/.krithi/tickets.json`, or asks. The first time either CLI is needed on a machine, it checks whether `acli` (Jira) or `gh` (GitHub) is installed and signed in, shows one combined list of what's missing, asks once, and walks through sign-in; it never stores a token itself — each CLI keeps its own session. `plan-builder`, `prepare-pr`, `review-pr` and `validate-pr` call this instead of asking you to paste a ticket, and fall back to their own earlier behaviour when it isn't installed or signed in. Details: [`SKILL.md`](skills/get-ticket/SKILL.md).
+
+### Install
+
+```
+$skill-installer install https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/get-ticket
+```
+
+### Test
+
+Open Codex anywhere and run:
+
+```
+$get-ticket show me ABC-123
+$get-ticket show me https://github.com/owner/repo/issues/42
+```
+
+The first run against a system checks for its CLI and sign-in, shows what's missing, and asks once before installing or starting a login.
+
+### Update
+
+```
+$skill-installer update https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/get-ticket
+```
+
+### Uninstall
+
+```
+rm -rf ~/.codex/skills/get-ticket
+```
+
+`~/.krithi/tickets.json` (non-secret settings) is not removed with the skill.
+
+## create-ticket
+
+Creates a story, task, bug or sub-task in Jira Cloud, or (in GitHub) an issue carrying the matching type/priority labels, from a title, description, priority, labels, acceptance criteria and parent/epic. Shows the full ticket exactly as it will be created and waits for a yes before creating anything. Reuses `get-ticket`'s adapters and sign-in state unchanged, the same way `feature-estimate` reuses `migration-estimate`'s scripts — needs `get-ticket` installed. Details: [`SKILL.md`](skills/create-ticket/SKILL.md).
+
+### Install
+
+`create-ticket` uses `get-ticket`'s adapters, so install both:
+
+```
+$skill-installer install https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/get-ticket
+```
+
+```
+$skill-installer install https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/create-ticket
+```
+
+### Test
+
+```
+$create-ticket file a bug in ABC: "Totals ignore discounts" — discounts are dropped from the invoice total; include a repro
+```
+
+The skill shows the full ticket (project/repo, type, labels it will add, every field) and asks for a yes before creating it.
+
+### Update
+
+```
+$skill-installer update https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/create-ticket
+```
+
+### Uninstall
+
+```
+rm -rf ~/.codex/skills/create-ticket
+```
+
+Tickets the skill created are not removed with the skill.
+
+## update-ticket
+
+Edits a Jira or GitHub ticket's fields, adds a comment, changes its status, or links a pull request to it. Always fetches the ticket's current state first and shows a before/after diff for every change, waiting for a yes before writing anything. Reuses `get-ticket`'s adapters and sign-in state unchanged — needs `get-ticket` installed. Details: [`SKILL.md`](skills/update-ticket/SKILL.md).
+
+### Install
+
+`update-ticket` uses `get-ticket`'s adapters, so install both:
+
+```
+$skill-installer install https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/get-ticket
+```
+
+```
+$skill-installer install https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/update-ticket
+```
+
+### Test
+
+```
+$update-ticket on ABC-123, set priority to high and add a comment: "Confirmed in staging"
+$update-ticket link https://github.com/owner/repo/pull/42 to ABC-123
+```
+
+The skill shows a before/after diff and asks for a yes before writing anything.
+
+### Update
+
+```
+$skill-installer update https://github.com/lowtouch-ai/krithi-skills/tree/main/skills/update-ticket
+```
+
+### Uninstall
+
+```
+rm -rf ~/.codex/skills/update-ticket
+```
 
 ## migration-estimate
 
@@ -363,7 +476,7 @@ Files the skill wrote (`docs/feature-estimate/` in your projects and `~/.krithi/
 
 ## prepare-pr
 
-Run it once the implementation is done and tested. It reviews every change against the original requirements (correctness, security, performance, maintainability), verifies each finding before reporting it, fixes the ones you approve and runs the relevant tests. It then updates only the documentation the change makes wrong, checks that the feature branch name matches the work (and offers a new branch if it does not), commits only the files that belong to this work with a commit message that explains what changed and why and how it was tested, and finally asks whether to push and open the PR. It stops for your answer before a new branch, a commit and a push; it never commits unrelated changes, force-pushes, bypasses hooks or pushes to the default branch, and it blocks staged secrets and `.env` files. It needs Python 3 and git; opening the PR needs the `gh` CLI (without it, the skill pushes and prints the PR title, body and compare link). Details: [`SKILL.md`](skills/prepare-pr/SKILL.md).
+Run it once the implementation is done and tested. It reviews every change against the original requirements (correctness, security, performance, maintainability), verifies each finding before reporting it, fixes the ones you approve and runs the relevant tests. It then updates only the documentation the change makes wrong, checks that the feature branch name matches the work (and offers a new branch if it does not), commits only the files that belong to this work with a commit message that explains what changed and why and how it was tested, and finally asks whether to push and open the PR. If the requirement came from a ticket and [`update-ticket`](#update-ticket)/[`create-ticket`](#create-ticket) are installed and signed in, it offers to link the PR to the ticket and log unfixed findings as follow-up tickets, always with a yes first; otherwise it says so and skips that step. It stops for your answer before a new branch, a commit and a push; it never commits unrelated changes, force-pushes, bypasses hooks or pushes to the default branch, and it blocks staged secrets and `.env` files. It needs Python 3 and git; opening the PR needs the `gh` CLI (without it, the skill pushes and prints the PR title, body and compare link). Details: [`SKILL.md`](skills/prepare-pr/SKILL.md).
 
 ### Install
 
@@ -417,7 +530,7 @@ Commits, branches and PRs the skill made are not removed with the skill.
 
 ## review-pr
 
-Reviews one GitHub pull request, from a workshop participant or generated by Krithi, **fully automatically from just the PR link**. It is built for the case where person A opens a PR and hands it to person B, who knows nothing about it: B gives the link and is never asked a question. Every decision that used to be a question has a default rule, and each assumption is listed in the report under "Automated decisions".
+Reviews one GitHub pull request, from a workshop participant or generated by Krithi, **fully automatically from just the PR link**. It is built for the case where person A opens a PR and hands it to person B, who knows nothing about it: B gives the link and is never asked a question. Every decision that used to be a question has a default rule, and each assumption is listed in the report under "Automated decisions". With `post` and [`update-ticket`](#update-ticket)/[`create-ticket`](#create-ticket) installed and signed in, it also posts the verdict as a ticket comment, links the PR, and files a ticket per confirmed Critical/High finding — gated by the same `post` flag and quality gate as the GitHub comment, never a separate question (this skill never asks anything).
 
 It works out the requirements itself (request context, linked issues and their comments, tickets through any connected tracker, plan-builder prompt and plan, PR description; failing those, inferred from the change and labelled **(inferred)** with Low confidence). It reads the diff at the PR's head commit with the surrounding code, builds and runs the tests in a temporary detached worktree with secret environment variables removed (skip with `no-run`), and reviews the code in parallel independent passes (guidance-file compliance twice, bugs in the diff, problems in the new code, security, tests, and silent failures, comment accuracy, type design and accessibility when those areas change), high-signal issues only, then a separate validation of every candidate; anything not validated is dropped. Issues are grouped Critical / Important / Suggestions, with Strengths. It checks for evidence of each step of the Krithi workflow (README Generator, Prompt-Builder, Codex Plan Mode, Plan Review, Implementation, Build and Testing, prepare-pr, PR Submission) and marks each Verified, Partially Verified, Not Evidenced or Not Applicable; Not Evidenced means no evidence was found, not that the step was skipped. A five-factor scorecard (functional 30%, quality/security/accessibility 25%, testing 20%, process 15%, PR documentation 10%) gives a weighted score from 1 to 5, and the recommendation (Approve, Request Changes, Needs Further Verification) is computed so that a confirmed Critical or High finding always means Request Changes.
 
@@ -487,7 +600,7 @@ Reviews and the feedback log in `~/.krithi/reviews/` and `~/.krithi/review-pr/`,
 
 ## validate-pr
 
-Validates one GitHub pull request by running it, and complements `review-pr` (which reads it). Give it the PR link. It works out the requirements and acceptance criteria (linked issue, ticket, plan-builder files, PR description, or inferred and labelled), checks out the PR's exact head commit in an isolated worktree, and reads the change, the existing tests and the repository's conventions. It writes a **test plan** (requirements, test cases with positive, negative, boundary, accessibility and regression scenarios, Required or Optional, Automated or Manual) and **Playwright tests** whose titles carry the plan's test-case IDs; `test_plan.py` checks that every requirement has a test case and every automated case has a test. It then builds and launches the application for whatever stack it finds (Node, Python, JVM, .NET, Go, Ruby, PHP, static sites; monorepos by the folder the PR changes), waits until it answers, runs the tests with screenshots and traces forced on and no retries, and collects browser console errors and application logs.
+Validates one GitHub pull request by running it, and complements `review-pr` (which reads it). Give it the PR link. After the report (and after every retest), if [`update-ticket`](#update-ticket)/[`create-ticket`](#create-ticket) are installed and signed in it offers, with a yes first, to post the validation result as a ticket comment and log each confirmed application defect as its own ticket. It works out the requirements and acceptance criteria (linked issue, ticket, plan-builder files, PR description, or inferred and labelled), checks out the PR's exact head commit in an isolated worktree, and reads the change, the existing tests and the repository's conventions. It writes a **test plan** (requirements, test cases with positive, negative, boundary, accessibility and regression scenarios, Required or Optional, Automated or Manual) and **Playwright tests** whose titles carry the plan's test-case IDs; `test_plan.py` checks that every requirement has a test case and every automated case has a test. It then builds and launches the application for whatever stack it finds (Node, Python, JVM, .NET, Go, Ruby, PHP, static sites; monorepos by the folder the PR changes), waits until it answers, runs the tests with screenshots and traces forced on and no retries, and collects browser console errors and application logs.
 
 Every failure is triaged as an **application defect** (with severity, requirement, expected and actual behaviour, reproduction steps and evidence), a **test-automation problem** (fixed in the test, never in the app) or an **environment issue**; defects the PR did not introduce are marked pre-existing. `verdict.py` computes the status from the evidence: **Passed**, **Failed**, **Blocked** (for example the app cannot start; the blocker, command, exit code and log tail are recorded, never a pass) or **Needs Manual Verification**. The skill never changes application code: `commit_tests.py` commits only test plans, tests, fixtures and test configuration, only the exact diff you approved, and asks again before a fast-forward push to the PR branch (fork PRs without maintainer edits get a patch instead).
 

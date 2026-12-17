@@ -1,6 +1,6 @@
 ---
 name: plan-builder
-description: Convert a ticket (Jira text, screenshot, HTML, Markdown, PDF, log, email or a plain description) for a bug, enhancement, new feature, removal, UI/accessibility change or refactor into a complete, self-contained prompt for Codex Plan Mode. Requires a ticket number, asks for supporting artifacts, saves them under ~/.krithi/<ticket number>/ (outside the repository) with verified absolute paths, and writes the prompt to a Markdown file under docs/plan-prompts/ that tells Codex to investigate, analyze impact and dependencies, propose an implementation strategy, risks and tests, and stay in Plan Mode without modifying code; then shows the prompt and asks the user to go ahead or change it, and once approved runs that prompt in a read-only Codex session, saves the resulting implementation plan, shows it, and asks whether to build it or change it. For a UI/accessibility change, or any plan that touches a screen, page, component or style, it checks whether the project has recorded a `FRONTEND.md`/`frontend-design.md` standard and hands that part of the build to the `frontend-design` skill, which reads or establishes it, rather than improvising conventions. Use when asked to build, write, generate or prepare a plan prompt, planning prompt or Codex plan for a ticket, bug report or feature request.
+description: Convert a ticket (fetched automatically via the `get-ticket` skill when it's installed and signed in, or pasted as Jira text, screenshot, HTML, Markdown, PDF, log, email or a plain description) for a bug, enhancement, new feature, removal, UI/accessibility change or refactor into a complete, self-contained prompt for Codex Plan Mode. Requires a ticket number, asks for supporting artifacts, saves them under ~/.krithi/<ticket number>/ (outside the repository) with verified absolute paths, and writes the prompt to a Markdown file under docs/plan-prompts/ that tells Codex to investigate, analyze impact and dependencies, propose an implementation strategy, risks and tests, and stay in Plan Mode without modifying code; then shows the prompt and asks the user to go ahead or change it, and once approved runs that prompt in a read-only Codex session, saves the resulting implementation plan, shows it, and asks whether to build it or change it. For a UI/accessibility change, or any plan that touches a screen, page, component or style, it checks whether the project has recorded a `FRONTEND.md`/`frontend-design.md` standard and hands that part of the build to the `frontend-design` skill, which reads or establishes it, rather than improvising conventions. Use when asked to build, write, generate or prepare a plan prompt, planning prompt or Codex plan for a ticket, bug report or feature request.
 ---
 
 # Plan builder
@@ -29,8 +29,27 @@ Look for a ticket key in the user's request and files (pattern `[A-Z][A-Z0-9]+-[
 
 If several different keys appear, ask which one is the subject. Use the key exactly as given for folder and file names, but only after `save_artifacts.py` validates it (letters, digits, `-`, `_`).
 
+### 0b. Fetch the ticket, if `get-ticket` is available
+Before asking the user to paste the ticket (step 1), look for the `get-ticket` skill the same way
+`feature-estimate` looks for `migration-estimate`: `$KRITHI_GET_TICKET`, a sibling skill folder,
+then `~/.codex/skills/get-ticket` or `~/.claude/skills/get-ticket`. If it's installed, run:
+```bash
+python3 <get-ticket-dir>/scripts/get_ticket.py <TICKET>
+```
+On success, use the normalized ticket (title, description, type, status, priority, labels,
+acceptance criteria, comments, attachments, links, parent/epic) as the input for step 1 instead of
+asking the user to paste it; still ask for any supporting artifacts it doesn't cover (screenshots,
+logs) in step 3. If the result is `not_signed_in`, tell the user once ("`get-ticket` is installed
+but not signed in to <system>; sign in or paste the ticket yourself") and fall back to step 1 as
+written below. If `get-ticket` isn't installed at all, or the fetch fails for any other reason, say
+so in one line and fall back to step 1 unchanged -- never block the rest of the workflow on it.
+
 ### 1. Read the input
-Read everything provided, following `references/input-intake.md` (how to read text, Markdown, HTML, screenshots, PDFs, logs, emails). View screenshots directly and transcribe the visible text, annotations (strike-throughs, circles, arrows) and UI state. Note anything unreadable.
+If step 0b fetched the ticket, its normalized fields are the input: use them directly (they are
+already structured, not raw text to transcribe). Otherwise, read everything provided, following
+`references/input-intake.md` (how to read text, Markdown, HTML, screenshots, PDFs, logs, emails).
+View screenshots directly and transcribe the visible text, annotations (strike-throughs, circles,
+arrows) and UI state. Note anything unreadable.
 
 ### 2. Classify the task
 Decide the task type: `bug`, `enhancement`, `feature`, `removal`, `ui-accessibility`, `refactor`, or `other` (see `references/task-type-modules.md`). State it in one line to the user. Ask only if it is genuinely ambiguous. A task can combine types; pick the primary one and add a second module if needed.
