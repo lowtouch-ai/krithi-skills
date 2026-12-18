@@ -1,0 +1,26 @@
+{
+  "key": "ABC-123",
+  "self": "https://acme.atlassian.net/rest/api/3/issue/10042",
+  "fields": {
+    "summary": "Invoice totals ignore discount line items",
+    "description": "Discounts are dropped from the total.",
+    "issuetype": {"name": "Bug"},
+    "status": {"name": "In Progress"},
+    "priority": {"name": "High"},
+    "assignee": {"displayName": "Jane Doe"},
+    "labels": ["billing"],
+    "customfield_10010": "Total includes every line item, discounts included.",
+    "comment": {
+      "comments": [
+        {"author": {"displayName": "Jane Doe"}, "created": "2026-12-01T10:00:00.000+0000", "body": "Reproduced on staging."}
+      ]
+    },
+    "attachment": [
+      {"filename": "screenshot.png", "content": "https://acme.atlassian.net/secure/attachment/10001/screenshot.png"}
+    ],
+    "issuelinks": [
+      {"type": {"name": "Relates"}, "outwardIssue": {"key": "ABC-100", "fields": {"summary": "Billing epic"}}}
+    ],
+    "parent": {"key": "ABC-100", "fields": {"summary": "Billing epic"}}
+  }
+}

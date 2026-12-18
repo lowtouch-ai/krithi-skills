@@ -123,6 +123,25 @@ On yes, write the message to a temporary file outside the repo and run `git comm
 
 **If no:** do not push or create anything. The commit stays on the local feature branch and unrelated changes stay uncommitted. Give the commands to finish later: `git push -u origin <branch>` and the `gh pr create` line.
 
+## 5b. Update the ticket
+If the requirements came from a ticket (step 0 found a ticket key), offer to link the PR to it and
+to log anything found but not fixed. Look up `update-ticket` and `create-ticket` the way
+`feature-estimate` looks up `migration-estimate`: `$KRITHI_UPDATE_TICKET`/`$KRITHI_CREATE_TICKET`, a
+sibling skill folder, then `~/.codex/skills/<name>` or `~/.claude/skills/<name>`. If neither is
+installed, or `get-ticket`'s sign-in check fails, say so in one line and skip this step -- nothing
+else in the workflow depends on it.
+
+If available, ask:
+> Shall I link this PR to `<TICKET>` (and log the `<n>` issues you chose not to fix as follow-up
+> tickets)?
+
+On yes: run `update-ticket`'s script with `--link-pr <pr-url>` (preview first, as that skill always
+does) and show its diff before committing it. For any review or test finding left unfixed that is
+worth tracking on its own, offer `create-ticket` for it individually (one ticket per finding, not a
+bundle), showing its preview and waiting for a yes before creating anything. Never create or update
+a ticket without this step's own explicit yes, even though step 5's push question was already
+answered.
+
 ## 6. Final report
 
 End with a short summary:
@@ -132,6 +151,7 @@ End with a short summary:
 - **Tests:** commands and results, failures still open.
 - **Docs:** files updated, or "none needed".
 - **PR:** URL, draft or ready, or "not pushed" with the commands to do it later.
+- **Ticket:** linked or not (and why not), follow-up tickets created.
 - **Left untouched:** the unrelated files that remain uncommitted.
 
 ## Files
@@ -139,3 +159,6 @@ End with a short summary:
 - `scripts/pr_context.py`: read-only git context as JSON; `--scan-staged` blocks secrets and sensitive files before a commit.
 - `references/review-guide.md`: review checklist, how to verify findings, severity scale.
 - `references/commit-and-pr-format.md`: commit message and PR description formats, with examples.
+
+Step 5b calls the separate `update-ticket` and `create-ticket` skills (and, through them,
+`get-ticket`'s sign-in check); it degrades to "say so and skip" when they aren't installed.

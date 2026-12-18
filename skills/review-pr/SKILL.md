@@ -184,6 +184,29 @@ python3 <skill-dir>/scripts/post_comment.py prepare --dir <review-dir> --body <r
   If it refuses because the PR got new commits during the review, re-run the review once from step 0 on the new head (new version), then post. If it refuses for any other reason, or posting fails, do not retry; report the error.
 - **Otherwise:** do not post. The summary stays in `<review-dir>/comment.md` and the line comments in `<review-dir>/inline.json`, and the summary prints the exact `post_comment.py post ...` command to publish them later.
 
+## 9b. Update the ticket (gated the same way as posting, never a separate question)
+
+This skill never asks anything (hard rule 7), so a ticket update is **not** gated by a question;
+it is gated the same way the GitHub comment itself is: the `post` flag, plus the quality gate having
+passed. Look up `update-ticket` and `create-ticket` the way `feature-estimate` looks up
+`migration-estimate` (`$KRITHI_UPDATE_TICKET`/`$KRITHI_CREATE_TICKET`, a sibling skill folder, then
+`~/.codex/skills/<name>` or `~/.claude/skills/<name>`). If either isn't installed, or `get-ticket`'s
+sign-in check fails for the ticket's system, record that under "Automated decisions" and skip this
+step; nothing else depends on it.
+
+- **`post` given and the gate passed:** run `update-ticket --commit` to post the review's verdict
+  (recommendation, scorecard, Confirmed-finding count) as a ticket comment on every ticket key found
+  in step 1's sources, and `--link-pr <pr-url>`. For a Confirmed Critical or High finding that looks
+  like its own trackable defect (not just a PR-level nit), offer it to `create-ticket --commit` as a
+  bug, one per finding, titled from the finding's summary with the file:line and fix as the
+  description -- never a bundle.
+- **Otherwise (`post` not given, or the gate did not pass):** do not write anything; state in the
+  final summary that a ticket update would include <what>, and the command to run update-ticket
+  manually.
+
+Record every ticket write (or why one was skipped) under "Automated decisions", same as every other
+default rule in this skill.
+
 ## 10. Final summary (what the reviewer reads)
 
 Since the reviewer knows nothing about the PR, start the summary with a briefing:
@@ -194,6 +217,7 @@ Since the reviewer knows nothing about the PR, start the summary with a briefing
 - **Automated decisions** taken, gate result and repair rounds.
 - **Review comments:** every line comment as `path:line` and its first line (so the reviewer sees them here too), and how many were posted on lines or moved to the summary.
 - Report path and version, and the review URL, or "not published" with the command to publish.
+- **Ticket:** what was written (comment, PR link, any follow-up ticket created) or why nothing was.
 
 Then show the full report. End there: no closing question, offer or "let me know if…" (hard rule 7).
 
@@ -215,3 +239,6 @@ Every feedback event is also appended to `~/.krithi/review-pr/learning-log.jsonl
 - `references/process-evidence.md`: what each process step leaves behind and how to grade it.
 - `references/scorecard-rubric.md`: rating anchors for the five factors and the recommendation rules.
 - `references/report-template.md`: report and GitHub comment templates.
+
+Step 9b calls the separate `update-ticket` and `create-ticket` skills (and, through them,
+`get-ticket`'s sign-in check); it degrades to "record it and skip" when they aren't installed.
