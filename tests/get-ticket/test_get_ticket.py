@@ -125,6 +125,33 @@ expect(jira_mod._failed(_R(0, stdout='{"key": "KAN-5"}')) is False,
 expect(jira_mod._failed(_R(1, stderr="some other error")) is True,
        "_failed still catches an ordinary non-zero exit with no '✗' marker")
 
+# -- set_status() must convert our normalized lower-kebab status back to Jira's real display
+# name before calling acli -- found live: "in-progress" was rejected, "In Progress" worked.
+_status_calls = []
+
+
+class _StatusViewResult:
+    returncode = 0
+    stdout = '{"key": "KAN-4", "fields": {"summary": "X"}}'
+    stderr = ""
+
+
+def _fake_run_status(args, **kw):
+    _status_calls.append(args)
+    return _StatusViewResult()
+
+
+_orig_run2 = jira_mod._run
+jira_mod._run = _fake_run_status
+try:
+    jira_mod.JiraProvider({"jira": {}}).set_status("KAN-4", "in-progress")
+finally:
+    jira_mod._run = _orig_run2
+
+status_idx = _status_calls[0].index("--status") + 1
+expect(_status_calls[0][status_idx] == "In Progress",
+       "set_status converts normalized 'in-progress' to acli's expected 'In Progress'")
+
 if problems:
     print(f"FAILED ({len(problems)}):")
     for p in problems:

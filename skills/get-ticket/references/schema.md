@@ -64,11 +64,17 @@ is now checked with `_failed()`, which also treats `acli`'s own `✗`-prefixed e
 a failure regardless of exit code -- not just `set_status()`, since the same silent-success risk
 applies to `create`, `edit` and `comment create` too.
 
-**Still not verified live:** the real status/transition names this (or any) Jira project actually
-accepts for `set_status()` -- our normalized `status` is lower-kebab (`in-progress`) for reading,
-but `acli jira workitem transition --status` may need the real display name (`"In Progress"`,
-title case, with a space); passing the lower-kebab form was rejected on the one project tested so
-far. And the `acceptance_criteria` custom field id (`customfield_10010` is a per-project guess --
+**Confirmed and fixed:** `acli jira workitem transition --status` needs Jira's real display name
+("In Progress", title case, with a space), not our normalized lower-kebab form (`in-progress`) --
+passing the lower-kebab form directly was rejected. `set_status()` now converts input that looks
+like our own normalized form back to title-case-with-spaces before calling `acli` (a caller that
+already passes a real display name is left untouched). This is a lossy inverse of `_normalize()`'s
+`.lower()` -- an acronym-style status like Jira's own "QA Review" would come back as "Qa Review",
+not restored perfectly -- but it's confirmed correct for the common case (`to-do` -> `To Do`,
+`in-progress` -> `In Progress`).
+
+**Still not verified live:** the `acceptance_criteria` custom field id (`customfield_10010` is a
+per-project guess --
 confirmed on the test site to simply not match, reading back `null`, which is the expected
 degraded behavior, not a bug). Priority remains unset-able until the `--generate-json`/
 `--from-json` workflow is implemented and verified (see "Partial failures" above).
