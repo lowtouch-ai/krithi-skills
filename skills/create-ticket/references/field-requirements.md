@@ -12,9 +12,12 @@ GitHub always needs `repo` (falls back to `github.default_repo`).
 
 ## Jira specifics
 
-`priority` cannot currently be set on Jira: `acli` has no `--priority` flag on either `create` or
-`edit` (confirmed against its official command reference, not assumed). If `priority` is requested,
-the ticket is still created/updated for everything else, and the result carries a `warnings` entry
+`priority` cannot be set on Jira: `acli` has no `--priority` flag on either `create` or `edit`
+(confirmed against its official command reference), and its `--generate-json`/`--from-json`
+JSON-editing workflow doesn't help either — the `create --generate-json` template has no `priority`
+field, and `--generate-json` can't even be combined with `--key` on `edit`. This is a settled
+limitation of this `acli` version, not an unimplemented feature. If `priority` is requested, the
+ticket is still created/updated for everything else, and the result carries a `warnings` entry
 saying priority wasn't applied — show that to the user; don't claim it was set. See
 `skills/get-ticket/references/schema.md`'s "Verified live" section for the full state of what works.
 
