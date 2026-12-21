@@ -19,8 +19,10 @@ from .base import NotFound, NotSignedIn, ProviderError, TicketProvider
 def _run(args, timeout=30, input_text=None):
     if shutil.which("acli") is None:
         raise ProviderError("acli is not installed")
-    r = subprocess.run(["acli", *args], capture_output=True, text=True, timeout=timeout, input=input_text)
-    return r
+    try:
+        return subprocess.run(["acli", *args], capture_output=True, text=True, timeout=timeout, input=input_text)
+    except subprocess.TimeoutExpired:
+        raise ProviderError(f"acli {' '.join(args)} timed out after {timeout}s")
 
 
 class JiraProvider(TicketProvider):
