@@ -39,11 +39,23 @@ current state, and returns it with a `warnings` list containing `gh`'s own error
 (`create-ticket`, or whatever's using `get-ticket` directly) must show `warnings` to the user when
 present -- a created ticket missing its intended type/priority label is not the same as success.
 
-## Verify before relying on this in production
+Jira's adapter uses `warnings` for a different reason: `acli` has no `--priority` flag on either
+`create` or `edit` (confirmed against the official command reference, not assumed), so a requested
+priority is never applied. `JiraProvider.create()`/`update()` add a warning explaining this instead
+of silently dropping the request or falsely claiming the priority was set.
 
-Two things in `providers/jira.py` are best-effort because Atlassian's `acli` docs did not confirm
-them at the time this was written (December 2026): the `workitem update` command's exact flags, and
-whether `workitem transition list` reliably lists an issue's valid transitions. Both are flagged
-inline in `jira.py`. Confirm both against a real sandbox Jira Cloud project before depending on
-`update-ticket`'s field edits or `update-ticket`'s "change status" option in production, and adjust
-the flags there if acli's current version differs.
+## Verified live (December 2026) against a real Jira Cloud sandbox site
+
+`get()` (including ADF-to-plain-text conversion for description/comments, and the browse `url`
+built from the configured `site_url`), `create()`, `update()` (title/description/labels via acli's
+`workitem edit` -- note the subcommand is `edit`, not `update`, and its label flag is `--labels`,
+plural, unlike `create`'s singular `--label`), `add_comment()` and `set_status()`/`link_pr()`'s
+underlying `transition` and `comment create` commands all work as coded, confirmed against a real
+site and real tickets.
+
+**Still not verified live:** whether `workitem transition list` reliably lists an issue's valid
+transitions (flagged inline in `jira.py`; `set_status()` doesn't depend on it either way), and the
+`acceptance_criteria` custom field id (`customfield_10010` is a per-project guess -- confirmed on
+the test site to simply not match, reading back `null`, which is the expected degraded behavior,
+not a bug). And priority remains unset-able until the `--generate-json`/`--from-json` workflow is
+implemented and verified (see "Partial failures" above).

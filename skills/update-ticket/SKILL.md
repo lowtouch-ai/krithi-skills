@@ -42,6 +42,12 @@ Only after a yes, re-run the same command with `--commit`. Report what changed, 
 ticket state, and surface any provider error as-is (for example an invalid Jira status transition)
 without retrying with a guessed alternative.
 
+**If the result has a `warnings` field, the change only partially applied** (for example, GitHub
+couldn't attach a label the account lacks permission for, or a priority change on Jira, which `acli`
+has no way to set at all -- see `skills/get-ticket/references/schema.md`). Report this plainly:
+what actually changed, what didn't, and why. Never call it a clean success when `warnings` is
+present.
+
 ## Files
 
 - `scripts/_base.py` - locates `get-ticket` and imports its adapters/config.

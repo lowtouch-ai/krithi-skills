@@ -10,6 +10,14 @@
 Jira also always needs `project` (falls back to `~/.krithi/tickets.json`'s `jira.default_project`);
 GitHub always needs `repo` (falls back to `github.default_repo`).
 
+## Jira specifics
+
+`priority` cannot currently be set on Jira: `acli` has no `--priority` flag on either `create` or
+`edit` (confirmed against its official command reference, not assumed). If `priority` is requested,
+the ticket is still created/updated for everything else, and the result carries a `warnings` entry
+saying priority wasn't applied — show that to the user; don't claim it was set. See
+`skills/get-ticket/references/schema.md`'s "Verified live" section for the full state of what works.
+
 ## GitHub specifics
 
 - `type` and `priority` become labels via `~/.krithi/tickets.json`'s `label_mapping` (see
