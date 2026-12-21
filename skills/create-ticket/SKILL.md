@@ -51,6 +51,12 @@ Only after a yes, re-run the same command with `--commit`. Report the new ticket
 URL. If `gh`/`acli` returns an error (for example a label that doesn't exist in the repo), show it
 as-is and ask the user how to proceed; never silently drop a field to make creation succeed.
 
+**If the result has a `warnings` field, the ticket was created but not fully as asked** (for
+example, GitHub created the issue but couldn't attach a label the account lacks permission for --
+see `skills/get-ticket/references/schema.md`'s "Partial failures"). Report this plainly as a partial
+success, not a clean one: the key/URL, which fields actually applied (from the ticket data itself,
+not just what was requested), and the warning text. Never call it done without mentioning this.
+
 ## Files
 
 - `scripts/_base.py` - locates `get-ticket` and imports its adapters/config.

@@ -23,6 +23,21 @@ system-specific one.
 | `attachments` | list[{name, url}] | |
 | `links` | list[{relation, key, title}] | Other linked issues/tickets |
 | `parent` | {key, title} or null | The parent issue or epic |
+| `warnings` | list[string] or absent | Only present when `create()`/`update()` partially succeeded: the ticket shown is the real, current state, but something about the request didn't fully apply (see "Partial failures" below). Absent on a clean success -- never an empty list. |
+
+## Partial failures: when `create()`/`update()` return a ticket with `warnings`
+
+`gh issue create --label X` is not fully atomic. GitHub Issues validates that a label *exists*
+before creating anything (so a nonexistent label correctly blocks creation entirely, confirmed in
+testing), but *applying* an existing label to the new issue is a separate step that can fail on its
+own -- for example, an account that can file issues on a public repo but lacks permission to attach
+labels. When that happens, `gh` still creates the issue, then reports the whole command as failed.
+
+Rather than either hiding that orphaned ticket or pretending the request fully succeeded,
+`GitHubProvider.create()` recovers the real issue number from `gh`'s output, fetches its true
+current state, and returns it with a `warnings` list containing `gh`'s own error text. The caller
+(`create-ticket`, or whatever's using `get-ticket` directly) must show `warnings` to the user when
+present -- a created ticket missing its intended type/priority label is not the same as success.
 
 ## Verify before relying on this in production
 
