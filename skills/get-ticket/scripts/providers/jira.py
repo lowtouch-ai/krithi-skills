@@ -24,7 +24,7 @@ acli's exit code cannot be trusted for failure detection: found live, a rejected
 which also treats acli's own "✗"-prefixed error/failure messages as a failure regardless of exit
 code -- see _failed()'s docstring.
 """
-import json, shutil, subprocess
+import json, re, shutil, subprocess
 
 from .base import NotFound, NotSignedIn, ProviderError, TicketProvider
 
@@ -273,11 +273,20 @@ class JiraProvider(TicketProvider):
         return []
 
     def set_status(self, ticket_id: str, status: str) -> dict:
-        r = _run(["jira", "workitem", "transition", "--key", ticket_id, "--status", status, "--yes"])
+        # get() normalizes Jira's real status name ("To Do", "In Progress") to lower-kebab
+        # (to-do, in-progress) for reading, per the documented schema. acli's --status flag needs
+        # the real display name back -- confirmed live: "in-progress" was rejected ("No allowed
+        # transitions found"), "In Progress" worked. Only convert input that actually looks like
+        # our own normalized form, so a caller that already passes a real display name (mixed
+        # case, or one acli accepts as-is) isn't mangled.
+        display_status = status
+        if re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", status):
+            display_status = status.replace("-", " ").title()
+        r = _run(["jira", "workitem", "transition", "--key", ticket_id, "--status", display_status, "--yes"])
         if _failed(r):
             if self._auth_error(r):
                 raise NotSignedIn("acli is not signed in (run `acli jira auth login`)")
-            raise ProviderError(_error_text(r) or f"acli could not transition {ticket_id} to '{status}'")
+            raise ProviderError(_error_text(r) or f"acli could not transition {ticket_id} to '{display_status}'")
         return self.get(ticket_id)
 
     def link_pr(self, ticket_id: str, pr_url: str) -> dict:
