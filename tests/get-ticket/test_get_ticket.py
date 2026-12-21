@@ -53,15 +53,23 @@ expect(len(gh["comments"]) == 1 and gh["comments"][0]["author"] == "octocat", "g
 
 # -- Jira normalization ---------------------------------------------------------------------
 jira_fixture = json.loads((root / "tests/fixtures/jira_issue.json").read_text())
-jira = JiraProvider._normalize(jira_fixture)
+jira = JiraProvider({"jira": {}})._normalize(jira_fixture)
 expect(jira["system"] == "jira" and jira["key"] == "ABC-123", "jira key/system")
 expect(jira["type"] == "bug", "jira type")
 expect(jira["status"] == "in-progress", "jira status lower-kebab")
 expect(jira["priority"] == "high", "jira priority")
 expect(jira["assignee"] == "Jane Doe", "jira assignee")
 expect(jira["parent"] == {"key": "ABC-100", "title": "Billing epic"}, "jira parent/epic")
-expect(len(jira["comments"]) == 1 and jira["comments"][0]["body"] == "Reproduced on staging.", "jira comments")
+expect(jira["description"] == "Discounts are dropped from the total.", "jira description converted from ADF to plain text")
+expect(len(jira["comments"]) == 1 and jira["comments"][0]["body"] == "Reproduced on staging.",
+       "jira comment body converted from ADF to plain text")
 expect(len(jira["attachments"]) == 1 and jira["attachments"][0]["name"] == "screenshot.png", "jira attachments")
+expect(jira["url"] == "https://acme.atlassian.net/browse/ABC-123",
+       "jira url falls back to the self-link's host when no site_url is configured")
+
+jira_with_site = JiraProvider({"jira": {"site_url": "https://real-site.atlassian.net"}})._normalize(jira_fixture)
+expect(jira_with_site["url"] == "https://real-site.atlassian.net/browse/ABC-123",
+       "jira url prefers the configured site_url over the internal REST API host in data['self']")
 expect(len(jira["links"]) == 1 and jira["links"][0]["key"] == "ABC-100", "jira links")
 expect(jira["url"] == "https://acme.atlassian.net/browse/ABC-123", "jira browse url built from self")
 
