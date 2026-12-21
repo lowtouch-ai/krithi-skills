@@ -279,7 +279,7 @@ def main():
     W, H = map(int, out_cfg.get("resolution", "1920x1080").lower().split("x"))
     fps = float(out_cfg.get("fps", 30))
     lufs = float(out_cfg.get("lufs", -16))
-    crf, preset = "18", "medium"
+    crf, preset = "15", "slow"
     if a.preview:
         W, H, crf, preset = 854, 480, "30", "veryfast"
     bg = "0x" + brand["colors"].get("background", "#000000").lstrip("#")
