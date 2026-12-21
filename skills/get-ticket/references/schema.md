@@ -73,6 +73,14 @@ already passes a real display name is left untouched). This is a lossy inverse o
 not restored perfectly -- but it's confirmed correct for the common case (`to-do` -> `To Do`,
 `in-progress` -> `In Progress`).
 
+**Confirmed and fixed:** `link_pr()` (via `add_comment()`) works on Jira, same as GitHub. Jira's
+built-in sub-task type is spelled **"Subtask"** (no hyphen) in team-managed projects -- the modern
+default, confirmed against `KAN` -- but **"Sub-task"** (hyphenated) in classic/company-managed
+projects. `create()` tries the team-managed spelling first and retries once with the classic
+spelling only on a matching "valid issue type" error (never on an unrelated failure); `_normalize()`
+canonicalizes either real spelling back to the schema's `sub-task` on read, so callers never see
+the project-template-dependent difference.
+
 **Still not verified live:** the `acceptance_criteria` custom field id (`customfield_10010` is a
 per-project guess --
 confirmed on the test site to simply not match, reading back `null`, which is the expected
