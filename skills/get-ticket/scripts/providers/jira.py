@@ -14,10 +14,15 @@ against a real acli version to confirm its exact output shape before relying on 
 acli has no command to attach an external (non-Jira) URL to an issue, so link_pr() falls back to
 a formatted comment, same as the GitHub adapter does for anything it can't do natively.
 
-acli also has no reliable, documented way to list an issue's valid transitions, so
-list_transitions() best-effort tries `workitem transition list`; when that fails it returns an
-empty list and set_status() just attempts the named transition and surfaces acli's own error if
-the status name is not valid for this issue. Not yet confirmed live -- see references/schema.md.
+acli also has no reliable, documented way to list an issue's valid transitions -- confirmed live:
+`workitem transition list` is not a real subcommand at all (it errors on a missing --status flag,
+not on anything about listing). list_transitions() always returns []; set_status() just attempts
+the named transition and surfaces acli's own error if the status name is not valid for this issue.
+
+acli's exit code cannot be trusted for failure detection: found live, a rejected transition printed
+"✗ Failure: ..." but still exited 0. Every command this adapter runs is checked with _failed(),
+which also treats acli's own "✗"-prefixed error/failure messages as a failure regardless of exit
+code -- see _failed()'s docstring.
 """
 import json, shutil, subprocess
 
@@ -64,6 +69,20 @@ def _run(args, timeout=30, input_text=None):
         raise ProviderError(f"acli {' '.join(args)} timed out after {timeout}s")
 
 
+def _failed(r) -> bool:
+    """acli's own exit code is not reliable: found live, a rejected transition
+    ("Failure: KAN-4 can't be transitioned: No allowed transitions found for given status") still
+    exited 0. acli's own error/failure messages are consistently prefixed with the "✗" glyph
+    (seen on both "✗ Failure:" and "✗ Error:"), so treat that as failure too, on top of a
+    non-zero exit code, across every command this adapter runs."""
+    combined = (r.stdout or "") + (r.stderr or "")
+    return r.returncode != 0 or "✗" in combined
+
+
+def _error_text(r) -> str:
+    return (r.stderr or "").strip() or (r.stdout or "").strip()
+
+
 class JiraProvider(TicketProvider):
     system = "jira"
 
@@ -73,22 +92,23 @@ class JiraProvider(TicketProvider):
     # -- auth -----------------------------------------------------------------
     def check_auth(self) -> bool:
         r = _run(["jira", "auth", "status"])
-        return r.returncode == 0
+        return not _failed(r)
 
     @staticmethod
     def _auth_error(r) -> bool:
-        text = (r.stderr or "").lower()
+        text = ((r.stdout or "") + (r.stderr or "")).lower()
         return "not logged in" in text or "auth" in text and "login" in text
 
     # -- read -------------------------------------------------------------------
     def get(self, ticket_id: str) -> dict:
         r = _run(["jira", "workitem", "view", ticket_id, "--fields", "*all", "--json"])
-        if r.returncode != 0:
+        if _failed(r):
             if self._auth_error(r):
                 raise NotSignedIn("acli is not signed in (run `acli jira auth login`)")
-            if "not found" in (r.stderr or "").lower() or "does not exist" in (r.stderr or "").lower():
+            text = _error_text(r)
+            if "not found" in text.lower() or "does not exist" in text.lower():
                 raise NotFound(f"Jira issue {ticket_id} was not found")
-            raise ProviderError(r.stderr.strip() or "acli jira workitem view failed")
+            raise ProviderError(text or "acli jira workitem view failed")
         try:
             data = json.loads(r.stdout)
         except json.JSONDecodeError as e:
@@ -184,10 +204,10 @@ class JiraProvider(TicketProvider):
         if fields.get("assignee"):
             args += ["--assignee", fields["assignee"]]
         r = _run(args)
-        if r.returncode != 0:
+        if _failed(r):
             if self._auth_error(r):
                 raise NotSignedIn("acli is not signed in (run `acli jira auth login`)")
-            raise ProviderError(r.stderr.strip() or "acli jira workitem create failed")
+            raise ProviderError(_error_text(r) or "acli jira workitem create failed")
         created = json.loads(r.stdout)
         key = created.get("key") or created.get("issues", [{}])[0].get("key")
         # acli has no --priority flag on `create` at all (confirmed against the official command
@@ -227,10 +247,10 @@ class JiraProvider(TicketProvider):
         if has_field_change:
             args += ["--yes"]
             r = _run(args)
-            if r.returncode != 0:
+            if _failed(r):
                 if self._auth_error(r):
                     raise NotSignedIn("acli is not signed in (run `acli jira auth login`)")
-                raise ProviderError(r.stderr.strip() or "acli jira workitem edit failed")
+                raise ProviderError(_error_text(r) or "acli jira workitem edit failed")
         ticket = self.get(ticket_id)
         if "priority" in changes and ticket.get("priority") != changes["priority"]:
             ticket.setdefault("warnings", []).append(
@@ -241,28 +261,23 @@ class JiraProvider(TicketProvider):
 
     def add_comment(self, ticket_id: str, body: str) -> dict:
         r = _run(["jira", "workitem", "comment", "create", "--key", ticket_id, "--body", body])
-        if r.returncode != 0:
-            raise ProviderError(r.stderr.strip() or "acli jira workitem comment create failed")
+        if _failed(r):
+            raise ProviderError(_error_text(r) or "acli jira workitem comment create failed")
         return {"author": None, "timestamp": None, "body": body}
 
     def list_transitions(self, ticket_id: str) -> list:
-        r = _run(["jira", "workitem", "transition", "list", "--key", ticket_id, "--json"])
-        if r.returncode != 0:
-            return []  # acli's transition-listing support is unconfirmed; see module docstring
-        try:
-            data = json.loads(r.stdout)
-        except json.JSONDecodeError:
-            return []
-        if isinstance(data, list):
-            return [t.get("name") or t.get("to", {}).get("name") for t in data]
+        # Found live: `workitem transition list` is not a real subcommand ("list" is read as a
+        # stray argument, and acli then complains the required --status flag is missing) -- not
+        # just unconfirmed, confirmed wrong. Always returns [] until a real way to list an issue's
+        # valid transitions is found; set_status() doesn't depend on this.
         return []
 
     def set_status(self, ticket_id: str, status: str) -> dict:
         r = _run(["jira", "workitem", "transition", "--key", ticket_id, "--status", status, "--yes"])
-        if r.returncode != 0:
+        if _failed(r):
             if self._auth_error(r):
                 raise NotSignedIn("acli is not signed in (run `acli jira auth login`)")
-            raise ProviderError(r.stderr.strip() or f"acli could not transition {ticket_id} to '{status}'")
+            raise ProviderError(_error_text(r) or f"acli could not transition {ticket_id} to '{status}'")
         return self.get(ticket_id)
 
     def link_pr(self, ticket_id: str, pr_url: str) -> dict:

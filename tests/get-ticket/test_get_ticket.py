@@ -109,6 +109,22 @@ expect(priority_only_result.get("warnings") ==
        ["priority 'low' was requested but acli's edit command has no way to set it; the ticket's priority was not changed"],
        "priority-only update() still reports a warning")
 
+# -- acli's exit code is not reliable: a rejected transition printed a "✗ Failure: ..." message
+# but exited 0 -- found live. _failed() must catch this regardless of which stream it's on.
+class _R:
+    def __init__(self, returncode, stdout="", stderr=""):
+        self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
+
+
+expect(jira_mod._failed(_R(0, stderr="✗ Failure: KAN-4 can't be transitioned: No allowed transitions found for given status")) is True,
+       "_failed treats a '✗ Failure' message on stderr as a failure even with exit code 0")
+expect(jira_mod._failed(_R(0, stdout="✗ Failure: can't be transitioned")) is True,
+       "_failed also catches the '✗' marker on stdout")
+expect(jira_mod._failed(_R(0, stdout='{"key": "KAN-5"}')) is False,
+       "_failed does not misfire on a clean successful JSON response")
+expect(jira_mod._failed(_R(1, stderr="some other error")) is True,
+       "_failed still catches an ordinary non-zero exit with no '✗' marker")
+
 if problems:
     print(f"FAILED ({len(problems)}):")
     for p in problems:
