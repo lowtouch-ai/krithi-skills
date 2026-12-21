@@ -14,8 +14,10 @@ ISSUE_FIELDS = "number,title,body,state,labels,assignees,url,comments,createdAt,
 def _run(args, timeout=30):
     if shutil.which("gh") is None:
         raise ProviderError("gh CLI is not installed")
-    r = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=timeout)
-    return r
+    try:
+        return subprocess.run(["gh", *args], capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise ProviderError(f"gh {' '.join(args)} timed out after {timeout}s")
 
 
 class GitHubProvider(TicketProvider):
@@ -51,7 +53,8 @@ class GitHubProvider(TicketProvider):
         if r.returncode != 0:
             if "auth" in r.stderr.lower() or "authentic" in r.stderr.lower():
                 raise NotSignedIn("gh is not signed in (run `gh auth login`)")
-            if "could not find" in r.stderr.lower() or "not found" in r.stderr.lower():
+            stderr_lower = r.stderr.lower()
+            if any(s in stderr_lower for s in ("could not find", "could not resolve", "not found")):
                 raise NotFound(f"GitHub issue {repo_slug}#{number} was not found")
             raise ProviderError(r.stderr.strip() or "gh issue view failed")
         data = json.loads(r.stdout)
@@ -120,10 +123,17 @@ class GitHubProvider(TicketProvider):
             args += ["--title", changes["title"]]
         if "description" in changes:
             args += ["--body", changes["description"]]
+        needs_swap = any(kind in changes for kind in ("type", "priority"))
+        current_labels = self.get(ticket_id)["labels"] if needs_swap else []
         for kind in ("type", "priority"):
             if kind in changes:
                 mapped = self._label_for(kind, changes[kind])
                 if mapped:
+                    # Only one label per kind should be active at a time, e.g. switching priority
+                    # from high to low must drop priority:high, not just add priority:low.
+                    for other in (self.label_mapping.get(kind) or {}).values():
+                        if other != mapped and other in current_labels:
+                            args += ["--remove-label", other]
                     args += ["--add-label", mapped]
         for label in changes.get("add_labels") or []:
             args += ["--add-label", label]
@@ -155,11 +165,30 @@ class GitHubProvider(TicketProvider):
         r = _run(["issue", action, str(number), "--repo", repo_slug])
         if r.returncode != 0 and "already" not in r.stderr.lower():
             raise ProviderError(r.stderr.strip() or f"gh issue {action} failed")
-        if mapped and mapped not in ("open", "closed"):
-            r = _run(["issue", "edit", str(number), "--repo", repo_slug, "--add-label", mapped])
+        # Labels for non-native statuses (e.g. status:in-progress) are extra metadata on top of
+        # GitHub's open/closed state; only one should ever be active, including none once the
+        # ticket moves to a native open/closed status with no finer label of its own.
+        current_labels = self.get(ticket_id)["labels"]
+        remove = [
+            other for other in (self.label_mapping.get("status") or {}).values()
+            if other not in ("open", "closed") and other != mapped and other in current_labels
+        ]
+        if mapped and mapped not in ("open", "closed") and mapped not in current_labels:
+            edit_args = ["issue", "edit", str(number), "--repo", repo_slug, "--add-label", mapped]
+            for other in remove:
+                edit_args += ["--remove-label", other]
+            r = _run(edit_args)
+            if r.returncode != 0:
+                raise ProviderError(r.stderr.strip() or "gh issue edit (status label) failed")
+        elif remove:
+            edit_args = ["issue", "edit", str(number), "--repo", repo_slug]
+            for other in remove:
+                edit_args += ["--remove-label", other]
+            r = _run(edit_args)
             if r.returncode != 0:
                 raise ProviderError(r.stderr.strip() or "gh issue edit (status label) failed")
         return self.get(ticket_id)
 
     def link_pr(self, ticket_id: dict, pr_url: str) -> dict:
-        return self.add_comment(ticket_id, f"Linked pull request: {pr_url}")
+        self.add_comment(ticket_id, f"Linked pull request: {pr_url}")
+        return self.get(ticket_id)
