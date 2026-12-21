@@ -16,6 +16,37 @@ import json, shutil, subprocess
 from .base import NotFound, NotSignedIn, ProviderError, TicketProvider
 
 
+def _adf_to_text(node) -> str:
+    """Flatten an Atlassian Document Format value to plain text.
+
+    Jira's REST API (what acli's --fields '*all' --json exposes) returns rich-text fields
+    (description, comment bodies) as ADF -- a nested doc/paragraph/text JSON tree, never a plain
+    string. Found live: without this, the normalized schema's "description"/comment "body" (which
+    are documented as plain strings) held the raw ADF object instead.
+    """
+    if node is None:
+        return ""
+    if isinstance(node, str):
+        return node
+    if isinstance(node, list):
+        return "".join(_adf_to_text(n) for n in node)
+    if not isinstance(node, dict):
+        return ""
+    node_type = node.get("type")
+    if node_type == "text":
+        return node.get("text", "")
+    if node_type == "status":
+        return (node.get("attrs") or {}).get("text", "")
+    if node_type == "mention":
+        return (node.get("attrs") or {}).get("text", "")
+    if node_type == "hardBreak":
+        return "\n"
+    inner = _adf_to_text(node.get("content"))
+    if node_type in ("paragraph", "heading", "listItem", "codeBlock", "blockquote", "tableRow"):
+        return inner + "\n"
+    return inner
+
+
 def _run(args, timeout=30, input_text=None):
     if shutil.which("acli") is None:
         raise ProviderError("acli is not installed")
@@ -56,8 +87,7 @@ class JiraProvider(TicketProvider):
             raise ProviderError(f"acli returned non-JSON output: {e}")
         return self._normalize(data)
 
-    @staticmethod
-    def _normalize(data: dict) -> dict:
+    def _normalize(self, data: dict) -> dict:
         fields = data.get("fields", data)  # acli's JSON may nest under "fields" or be flat; handle both
         key = data.get("key") or fields.get("key")
 
@@ -87,7 +117,7 @@ class JiraProvider(TicketProvider):
             {
                 "author": (c.get("author") or {}).get("displayName"),
                 "timestamp": c.get("created"),
-                "body": c.get("body"),
+                "body": _adf_to_text(c.get("body")).strip(),
             }
             for c in (comments_raw or [])
         ]
@@ -102,12 +132,17 @@ class JiraProvider(TicketProvider):
             relation = (l.get("type") or {}).get("name")
             links.append({"relation": relation, "key": other.get("key"), "title": (other.get("fields") or {}).get("summary")})
 
+        # data["self"] is the internal REST API host (e.g. jira-prod-eu-...prod.atl-paas.net),
+        # never the public *.atlassian.net site -- found live: it produced a browse link the user
+        # can't actually open. Use the configured site_url instead; fall back to the self-link's
+        # host only when no site_url is configured, so there's still something rather than nothing.
+        site_url = (self.cfg.get("jira") or {}).get("site_url") or (data.get("self") or "").split("/rest/")[0]
         return {
             "system": "jira",
             "key": key,
-            "url": f"{(data.get('self') or '').split('/rest/')[0]}/browse/{key}" if data.get("self") else None,
+            "url": f"{site_url}/browse/{key}" if site_url and key else None,
             "title": field("summary"),
-            "description": field("description"),
+            "description": _adf_to_text(field("description")).strip(),
             "type": type_name.lower() if type_name else None,
             "status": status_name.lower().replace(" ", "-") if status_name else None,
             "priority": priority_name.lower() if priority_name else None,
