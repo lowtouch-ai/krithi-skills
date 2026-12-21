@@ -73,6 +73,42 @@ expect(jira_with_site["url"] == "https://real-site.atlassian.net/browse/ABC-123"
 expect(len(jira["links"]) == 1 and jira["links"][0]["key"] == "ABC-100", "jira links")
 expect(jira["url"] == "https://acme.atlassian.net/browse/ABC-123", "jira browse url built from self")
 
+# -- JiraProvider.update() with only an unsupported field (priority) must skip acli's `edit`
+# entirely -- found live: a bare `edit --key K --yes` call with no real field flag is rejected by
+# acli, and must not be attempted when nothing else in `changes` is actually editable.
+import providers.jira as jira_mod
+
+
+class _FakeViewResult:
+    returncode = 0
+    stderr = ""
+
+    def __init__(self, data):
+        self.stdout = json.dumps(data)
+
+
+_edit_calls = []
+
+
+def _fake_run(args, **kw):
+    if "edit" in args:
+        _edit_calls.append(args)
+        raise AssertionError("acli jira workitem edit must not be called for a priority-only change")
+    return _FakeViewResult({"key": "KAN-4", "fields": {"summary": "X", "priority": {"name": "Medium"}}})
+
+
+_orig_run = jira_mod._run
+jira_mod._run = _fake_run
+try:
+    priority_only_result = jira_mod.JiraProvider({"jira": {}}).update("KAN-4", {"priority": "low"})
+finally:
+    jira_mod._run = _orig_run
+
+expect(_edit_calls == [], "no acli edit call attempted for a priority-only (unsupported) change")
+expect(priority_only_result.get("warnings") ==
+       ["priority 'low' was requested but acli's edit command has no way to set it; the ticket's priority was not changed"],
+       "priority-only update() still reports a warning")
+
 if problems:
     print(f"FAILED ({len(problems)}):")
     for p in problems:

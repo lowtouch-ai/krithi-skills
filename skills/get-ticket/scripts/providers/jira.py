@@ -210,14 +210,22 @@ class JiraProvider(TicketProvider):
         output format hasn't been verified against a real acli version. A requested priority change
         is reported as a warning, not silently dropped or falsely claimed.
         """
-        args = ["jira", "workitem", "edit", "--key", ticket_id, "--yes"]
+        args = ["jira", "workitem", "edit", "--key", ticket_id]
+        has_field_change = False
         if "title" in changes:
             args += ["--summary", changes["title"]]
+            has_field_change = True
         if "description" in changes:
             args += ["--description", changes["description"]]
+            has_field_change = True
         if "labels" in changes:
             args += ["--labels", ",".join(changes["labels"])]
-        if len(args) > 4:
+            has_field_change = True
+        # acli's `edit` requires at least one real field flag and rejects a bare
+        # `edit --key K --yes` call -- found live: a changes dict containing only an unsupported
+        # field (e.g. priority alone) must skip the edit call entirely, not attempt a no-op one.
+        if has_field_change:
+            args += ["--yes"]
             r = _run(args)
             if r.returncode != 0:
                 if self._auth_error(r):
