@@ -63,10 +63,10 @@
       "resolution": "1080x1920",
       "fps": 30,
       "lufs": -15,
-      "crf": 21,
-      "preset": "veryfast",
-      "piece_crf": 18,
-      "piece_preset": "ultrafast"
+      "crf": 15,
+      "preset": "slow",
+      "piece_crf": 12,
+      "piece_preset": "veryfast"
     }
   },
   "voice": {
