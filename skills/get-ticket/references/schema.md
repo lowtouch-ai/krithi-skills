@@ -53,9 +53,22 @@ plural, unlike `create`'s singular `--label`), `add_comment()` and `set_status()
 underlying `transition` and `comment create` commands all work as coded, confirmed against a real
 site and real tickets.
 
-**Still not verified live:** whether `workitem transition list` reliably lists an issue's valid
-transitions (flagged inline in `jira.py`; `set_status()` doesn't depend on it either way), and the
-`acceptance_criteria` custom field id (`customfield_10010` is a per-project guess -- confirmed on
-the test site to simply not match, reading back `null`, which is the expected degraded behavior,
-not a bug). And priority remains unset-able until the `--generate-json`/`--from-json` workflow is
-implemented and verified (see "Partial failures" above).
+**Confirmed, and no longer uncertain:** `workitem transition list` is **not** a real subcommand
+(it errors on a missing `--status` flag, not on anything about listing) -- `list_transitions()`
+always returns `[]` now, rather than best-effort trying a command that doesn't exist.
+
+**A systemic finding that affects every write call:** `acli`'s exit code cannot be trusted for
+failure detection. A rejected transition printed `✗ Failure: KAN-4 can't be transitioned: No
+allowed transitions found for given status` but still exited `0`. Every `acli` call in `jira.py`
+is now checked with `_failed()`, which also treats `acli`'s own `✗`-prefixed error/failure text as
+a failure regardless of exit code -- not just `set_status()`, since the same silent-success risk
+applies to `create`, `edit` and `comment create` too.
+
+**Still not verified live:** the real status/transition names this (or any) Jira project actually
+accepts for `set_status()` -- our normalized `status` is lower-kebab (`in-progress`) for reading,
+but `acli jira workitem transition --status` may need the real display name (`"In Progress"`,
+title case, with a space); passing the lower-kebab form was rejected on the one project tested so
+far. And the `acceptance_criteria` custom field id (`customfield_10010` is a per-project guess --
+confirmed on the test site to simply not match, reading back `null`, which is the expected
+degraded behavior, not a bug). Priority remains unset-able until the `--generate-json`/
+`--from-json` workflow is implemented and verified (see "Partial failures" above).
