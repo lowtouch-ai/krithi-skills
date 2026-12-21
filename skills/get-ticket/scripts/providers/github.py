@@ -108,11 +108,22 @@ class GitHubProvider(TicketProvider):
         if fields.get("assignee"):
             args += ["--assignee", fields["assignee"]]
         r = _run(args)
+        owner, repo = repo_slug.split("/", 1)
         if r.returncode != 0:
+            # `gh issue create --label` is not fully atomic: gh can create the issue via REST and
+            # only then fail a separate mutation to attach labels (e.g. the account can create
+            # issues on a public repo but lacks permission to apply labels). That leaves a real,
+            # unlabeled issue on GitHub even though gh's overall exit code is non-zero. Recover its
+            # URL from stdout if gh printed one before failing, and report the true state --
+            # including the warning -- instead of silently discarding a ticket that actually exists.
+            url_match = re.search(r"https://github\.com/[^/\s]+/[^/\s]+/issues/(\d+)", r.stdout or "")
+            if url_match:
+                ticket = self.get({"owner": owner, "repo": repo, "number": int(url_match.group(1))})
+                ticket["warnings"] = [r.stderr.strip() or "gh issue create reported a problem after creating the issue"]
+                return ticket
             raise ProviderError(r.stderr.strip() or "gh issue create failed")
         url = r.stdout.strip().splitlines()[-1]
         number = int(url.rstrip("/").rsplit("/", 1)[-1])
-        owner, repo = repo_slug.split("/", 1)
         return self.get({"owner": owner, "repo": repo, "number": number})
 
     def update(self, ticket_id: dict, changes: dict) -> dict:
