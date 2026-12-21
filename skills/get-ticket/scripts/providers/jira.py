@@ -1,6 +1,15 @@
 """Jira Cloud adapter: shells out to Atlassian's official CLI, `acli` (jira-auth-login,
-jira-workitem-view/create/update/comment/transition -- see
-https://developer.atlassian.com/cloud/acli/reference/commands/).
+jira-workitem-view/create/edit/comment-create/transition -- see
+https://developer.atlassian.com/cloud/acli/reference/commands/). Confirmed live against a real
+Jira Cloud sandbox site (December 2026): view, create, edit (title/description/labels), comment
+create and transition all work as coded below.
+
+Known gap: acli has no --priority flag on either `create` or `edit` (confirmed against the
+official command reference, not just assumed) -- there is currently no way to set a ticket's
+priority through this adapter. A requested priority is never silently dropped or falsely claimed
+as applied; create()/update() add a "warnings" entry to the returned ticket instead. Closing this
+gap means using acli's --generate-json/--from-json JSON-editing workflow, which needs testing
+against a real acli version to confirm its exact output shape before relying on it.
 
 acli has no command to attach an external (non-Jira) URL to an issue, so link_pr() falls back to
 a formatted comment, same as the GitHub adapter does for anything it can't do natively.
@@ -8,8 +17,7 @@ a formatted comment, same as the GitHub adapter does for anything it can't do na
 acli also has no reliable, documented way to list an issue's valid transitions, so
 list_transitions() best-effort tries `workitem transition list`; when that fails it returns an
 empty list and set_status() just attempts the named transition and surfaces acli's own error if
-the status name is not valid for this issue. Verify both of these against a real sandbox project
-before relying on them (see references/schema.md's "verify before ship" note).
+the status name is not valid for this issue. Not yet confirmed live -- see references/schema.md.
 """
 import json, shutil, subprocess
 
@@ -182,32 +190,46 @@ class JiraProvider(TicketProvider):
             raise ProviderError(r.stderr.strip() or "acli jira workitem create failed")
         created = json.loads(r.stdout)
         key = created.get("key") or created.get("issues", [{}])[0].get("key")
+        # acli has no --priority flag on `create` at all (confirmed against the official command
+        # reference); a requested priority is silently not applied yet. Flag it rather than pretend
+        # it was set -- see update()'s docstring for the same gap and the plan to close it.
         ticket = self.get(key)
-        if fields.get("priority"):
-            try:
-                self.update(key, {"priority": fields["priority"]})
-                ticket = self.get(key)
-            except ProviderError:
-                pass  # priority at create time is unconfirmed in acli; best-effort via a follow-up update
+        if fields.get("priority") and ticket.get("priority") != fields["priority"]:
+            ticket.setdefault("warnings", []).append(
+                f"priority '{fields['priority']}' was requested but acli's create command has no way "
+                "to set it; the ticket was created with the project's default priority instead"
+            )
         return ticket
 
     def update(self, ticket_id: str, changes: dict) -> dict:
-        args = ["jira", "workitem", "update", "--key", ticket_id]
+        """Edit changes="title","description","labels" via acli's `jira workitem edit` (not
+        "update" -- found live: that subcommand doesn't exist). `edit`'s label flag is --labels
+        (plural), unlike `create`'s --label (singular) -- confirmed against the official command
+        reference for each. acli has no --priority flag on `edit` either; it would need the
+        --generate-json/--from-json JSON-editing workflow, not yet implemented because its exact
+        output format hasn't been verified against a real acli version. A requested priority change
+        is reported as a warning, not silently dropped or falsely claimed.
+        """
+        args = ["jira", "workitem", "edit", "--key", ticket_id, "--yes"]
         if "title" in changes:
             args += ["--summary", changes["title"]]
         if "description" in changes:
             args += ["--description", changes["description"]]
-        if "priority" in changes:
-            args += ["--priority", changes["priority"]]
         if "labels" in changes:
-            args += ["--label", ",".join(changes["labels"])]
+            args += ["--labels", ",".join(changes["labels"])]
         if len(args) > 4:
             r = _run(args)
             if r.returncode != 0:
                 if self._auth_error(r):
                     raise NotSignedIn("acli is not signed in (run `acli jira auth login`)")
-                raise ProviderError(r.stderr.strip() or "acli jira workitem update failed")
-        return self.get(ticket_id)
+                raise ProviderError(r.stderr.strip() or "acli jira workitem edit failed")
+        ticket = self.get(ticket_id)
+        if "priority" in changes and ticket.get("priority") != changes["priority"]:
+            ticket.setdefault("warnings", []).append(
+                f"priority '{changes['priority']}' was requested but acli's edit command has no way "
+                "to set it; the ticket's priority was not changed"
+            )
+        return ticket
 
     def add_comment(self, ticket_id: str, body: str) -> dict:
         r = _run(["jira", "workitem", "comment", "create", "--key", ticket_id, "--body", body])
