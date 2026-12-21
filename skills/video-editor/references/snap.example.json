@@ -1,0 +1,201 @@
+{
+ "cover": {
+  "title": "Why We Built Krithi",
+  "subtitle": "From our own need",
+  "chips": [
+   "claude-code",
+   "codex",
+   "prompts",
+   "plan",
+   "review",
+   "security",
+   "context",
+   "tokens"
+  ],
+  "seconds": 2.4
+ },
+ "cards": [
+  {
+   "kind": "tiles",
+   "say": "own need",
+   "heading": "Why we built it",
+   "tiles": [
+    {
+     "title": "Our own need",
+     "sub": "/krithi",
+     "icon": "spark",
+     "say": "own need"
+    }
+   ]
+  },
+  {
+   "kind": "tiles",
+   "say": "claude code",
+   "heading": "Agents we used",
+   "tiles": [
+    {
+     "title": "Claude Code",
+     "sub": "/claude-code",
+     "icon": "terminal",
+     "say": "claude code"
+    },
+    {
+     "title": "Codex",
+     "sub": "/codex",
+     "icon": "code",
+     "say": "codex"
+    }
+   ]
+  },
+  {
+   "kind": "stat",
+   "say": "year and a half",
+   "value": 1.5,
+   "decimals": 1,
+   "unit": "years",
+   "label": "working with coding agents",
+   "dots": 18,
+   "foot": "/claude-code  /codex"
+  },
+  {
+   "kind": "tiles",
+   "say": "prompts",
+   "heading": "The manual work",
+   "chain": true,
+   "tiles": [
+    {
+     "title": "Prompts",
+     "sub": "/prompts",
+     "icon": "file",
+     "say": "prompts"
+    },
+    {
+     "title": "Plan",
+     "sub": "/plan",
+     "icon": "list",
+     "say": "plan"
+    },
+    {
+     "title": "Manual review",
+     "sub": "/review",
+     "icon": "eye",
+     "say": "manually review"
+    }
+   ]
+  },
+  {
+   "kind": "tiles",
+   "say": "a lot of text",
+   "heading": "What goes wrong",
+   "tiles": [
+    {
+     "title": "A lot of text",
+     "sub": "/plan",
+     "icon": "file",
+     "say": "a lot of text"
+    },
+    {
+     "title": "Things get missed",
+     "sub": "/review",
+     "icon": "alert",
+     "say": "miss things"
+    }
+   ]
+  },
+  {
+   "kind": "tiles",
+   "say": "multiple windows",
+   "heading": "Running in parallel",
+   "tiles": [
+    {
+     "title": "Multiple windows",
+     "sub": "/windows",
+     "icon": "layers",
+     "say": "multiple windows"
+    },
+    {
+     "title": "Parallel prompts",
+     "sub": "/prompts",
+     "icon": "terminal",
+     "say": "parallel run"
+    }
+   ]
+  },
+  {
+   "kind": "tiles",
+   "say": "code quality",
+   "heading": "Checks after the code",
+   "tiles": [
+    {
+     "title": "Code quality",
+     "sub": "/code-quality",
+     "icon": "code",
+     "say": "code quality"
+    },
+    {
+     "title": "Security",
+     "sub": "/security",
+     "icon": "shield",
+     "say": "security"
+    },
+    {
+     "title": "Vulnerabilities",
+     "sub": "/vulnerabilities",
+     "icon": "bug",
+     "say": "vulnerabilities"
+    },
+    {
+     "title": "Functionality",
+     "sub": "/functionality",
+     "icon": "gauge",
+     "say": "functionality"
+    }
+   ]
+  },
+  {
+   "kind": "tiles",
+   "say": "context optimization",
+   "heading": "The hidden cost",
+   "tiles": [
+    {
+     "title": "Context optimization",
+     "sub": "/context",
+     "icon": "layers",
+     "say": "context optimization"
+    },
+    {
+     "title": "Token quota",
+     "sub": "/tokens",
+     "icon": "coins",
+     "say": "token quota"
+    }
+   ]
+  }
+ ],
+ "full": [
+  {
+   "say": "miss things",
+   "seconds": 2.2,
+   "pill": {
+    "text": "We miss things",
+    "icon": "alert"
+   }
+  },
+  {
+   "say": "best practices",
+   "seconds": 2.2,
+   "pill": {
+    "text": "Best practices",
+    "icon": "check"
+   }
+  },
+  {
+   "say": "quota could get",
+   "seconds": 3.0,
+   "pill": {
+    "text": "Consumed too fast",
+    "icon": "coins"
+   }
+  }
+ ]
+}
