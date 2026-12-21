@@ -42,7 +42,9 @@ present -- a created ticket missing its intended type/priority label is not the 
 Jira's adapter uses `warnings` for a different reason: `acli` has no `--priority` flag on either
 `create` or `edit` (confirmed against the official command reference, not assumed), so a requested
 priority is never applied. `JiraProvider.create()`/`update()` add a warning explaining this instead
-of silently dropping the request or falsely claiming the priority was set.
+of silently dropping the request or falsely claiming the priority was set. This was re-confirmed via
+`acli`'s own `--generate-json` output (see "Verified live" below) -- not just the `--help` text --
+so this is a settled limitation of this `acli` version, not an unimplemented feature.
 
 ## Verified live (December 2026) against a real Jira Cloud sandbox site
 
@@ -84,5 +86,15 @@ the project-template-dependent difference.
 **Still not verified live:** the `acceptance_criteria` custom field id (`customfield_10010` is a
 per-project guess --
 confirmed on the test site to simply not match, reading back `null`, which is the expected
-degraded behavior, not a bug). Priority remains unset-able until the `--generate-json`/
-`--from-json` workflow is implemented and verified (see "Partial failures" above).
+degraded behavior, not a bug).
+
+**Confirmed closed, not just assumed: Jira priority cannot be set via `acli`'s JSON workflow
+either.** `acli jira workitem create --generate-json`'s template has no `priority` field at all --
+only `additionalAttributes` (generic custom fields), `assignee`, `description` (ADF), `labels`,
+`parentIssueId`, `projectKey`, `reporter`, `summary`, `type`. And `--generate-json` is mutually
+exclusive with `--key` on `edit` (`acli` rejects the combination outright), so there is no way to
+generate a pre-filled edit template for one existing ticket either. Priority might theoretically be
+reachable through `additionalAttributes` as a site-specific `customfield_XXXXX`, but that has the
+same problem as `acceptance_criteria`'s custom-field-ID guess above -- not a stable field ID across
+Jira sites, so not something this skill can rely on. **This stays a documented limitation, not an
+open implementation gap** -- see "Partial failures" above for how it's surfaced.
