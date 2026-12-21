@@ -39,6 +39,31 @@ def diff(before: dict, changes: dict) -> dict:
     return out
 
 
+def apply_changes(provider, native_id, before: dict, changes: dict, comment: str, status: str, link_pr: str) -> dict:
+    """Apply the requested writes and return the ticket's final state. Collects warnings from
+    every write call (e.g. a Jira priority change acli can't apply) and always finishes with one
+    fresh get() so the result reflects every change together -- an earlier version re-fetched only
+    when link_pr was absent, silently discarding whatever warnings update()/set_status() had
+    attached whenever only a field edit, comment or status change was requested.
+    """
+    warnings = []
+    if changes:
+        result = provider.update(native_id, changes)
+        warnings += result.get("warnings") or []
+    if comment:
+        provider.add_comment(native_id, comment)
+    if status and status != before.get("status"):
+        result = provider.set_status(native_id, status)
+        warnings += result.get("warnings") or []
+    if link_pr:
+        result = provider.link_pr(native_id, link_pr)
+        warnings += result.get("warnings") or []
+    after = provider.get(native_id)
+    if warnings:
+        after["warnings"] = warnings
+    return after
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("ref")
@@ -83,17 +108,7 @@ def main():
         return
 
     try:
-        after = before
-        if changes:
-            after = provider.update(native_id, changes)
-        if args.comment:
-            provider.add_comment(native_id, args.comment)
-        if args.status and args.status != before.get("status"):
-            after = provider.set_status(native_id, args.status)
-        if args.link_pr:
-            after = provider.link_pr(native_id, args.link_pr)
-        else:
-            after = provider.get(native_id)
+        after = apply_changes(provider, native_id, before, changes, args.comment, args.status, args.link_pr)
     except Exception as e:
         print(json.dumps({"error": "provider_error", "message": str(e)}))
         sys.exit(5)
