@@ -160,6 +160,13 @@ class GitHubProvider(TicketProvider):
     def set_status(self, ticket_id: dict, status: str) -> dict:
         owner, repo, number = ticket_id["owner"], ticket_id["repo"], ticket_id["number"]
         repo_slug = f"{owner}/{repo}"
+        valid_statuses = set(self.label_mapping.get("status") or {}) | {"done"}
+        if status not in valid_statuses:
+            raise ProviderError(
+                f"'{status}' is not a configured status for this repo (valid: "
+                f"{', '.join(sorted(valid_statuses))}); add it to ~/.krithi/tickets.json's "
+                "label_mapping.status to use it"
+            )
         mapped = self._label_for("status", status)
         action = "close" if status in ("closed", "done") else "reopen"
         r = _run(["issue", action, str(number), "--repo", repo_slug])
