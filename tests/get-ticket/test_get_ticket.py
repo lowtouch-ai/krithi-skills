@@ -152,6 +152,51 @@ status_idx = _status_calls[0].index("--status") + 1
 expect(_status_calls[0][status_idx] == "In Progress",
        "set_status converts normalized 'in-progress' to acli's expected 'In Progress'")
 
+# -- create() must retry a sub-task with the classic "Sub-task" spelling when the team-managed
+# "Subtask" spelling is rejected, and _normalize() must canonicalize either spelling back to our
+# schema's "sub-task" -- found live: KAN (team-managed) only accepts "Subtask", not "Sub-task".
+class _FailSubtask:
+    returncode = 1
+    stdout = ""
+    stderr = "✗ Error: Please provide valid issue type . Allowed issue types for project are : Epic, Sub-task, Task"
+
+
+class _CreateOk:
+    returncode = 0
+    stderr = ""
+    stdout = json.dumps({"key": "KAN-6"})
+
+
+class _ViewSubtask:
+    returncode = 0
+    stderr = ""
+    stdout = json.dumps({"key": "KAN-6", "fields": {"summary": "X", "issuetype": {"name": "Sub-task"}}})
+
+
+_type_calls = []
+
+
+def _fake_run_subtask(args, **kw):
+    if "--type" in args:
+        type_sent = args[args.index("--type") + 1]
+        _type_calls.append(type_sent)
+        return _FailSubtask() if type_sent == "Subtask" else _CreateOk()
+    return _ViewSubtask()
+
+
+_orig_run3 = jira_mod._run
+jira_mod._run = _fake_run_subtask
+try:
+    subtask_result = jira_mod.JiraProvider({"jira": {"default_project": "ABC"}}).create(
+        {"title": "X", "type": "sub-task", "project": "ABC", "parent": "ABC-1"})
+finally:
+    jira_mod._run = _orig_run3
+
+expect(_type_calls == ["Subtask", "Sub-task"],
+       "create() tries the team-managed 'Subtask' spelling first, retries with 'Sub-task' on a matching error")
+expect(subtask_result.get("type") == "sub-task",
+       "_normalize() canonicalizes the classic 'Sub-task' spelling back to the schema's 'sub-task'")
+
 if problems:
     print(f"FAILED ({len(problems)}):")
     for p in problems:

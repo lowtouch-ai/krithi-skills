@@ -171,7 +171,10 @@ class JiraProvider(TicketProvider):
             "url": f"{site_url}/browse/{key}" if site_url and key else None,
             "title": field("summary"),
             "description": _adf_to_text(field("description")).strip(),
-            "type": type_name.lower() if type_name else None,
+            # Jira's built-in sub-task type is spelled "Subtask" in team-managed projects but
+            # "Sub-task" in classic ones (found live); canonicalize both to our schema's
+            # "sub-task" so callers never have to handle the project-template-dependent spelling.
+            "type": ("sub-task" if type_name and type_name.lower() == "subtask" else type_name.lower()) if type_name else None,
             "status": status_name.lower().replace(" ", "-") if status_name else None,
             "priority": priority_name.lower() if priority_name else None,
             "assignee": assignee_name,
@@ -188,22 +191,37 @@ class JiraProvider(TicketProvider):
         project = fields.get("project") or (self.cfg.get("jira") or {}).get("default_project")
         if not project:
             raise ProviderError("no Jira project given and no default_project configured")
-        type_map = {"story": "Story", "task": "Task", "bug": "Bug", "sub-task": "Sub-task"}
-        args = [
-            "jira", "workitem", "create",
-            "--project", project,
-            "--type", type_map.get(fields.get("type", "task"), "Task"),
-            "--summary", fields["title"],
-            "--description", fields.get("description") or "",
-            "--json",
-        ]
-        if fields.get("labels"):
-            args += ["--label", ",".join(fields["labels"])]
-        if fields.get("parent"):
-            args += ["--parent", fields["parent"]]
-        if fields.get("assignee"):
-            args += ["--assignee", fields["assignee"]]
-        r = _run(args)
+        type_map = {"story": "Story", "task": "Task", "bug": "Bug", "sub-task": "Subtask"}
+        requested_type = fields.get("type", "task")
+        # Jira's built-in sub-task type is spelled "Subtask" (no hyphen) in team-managed projects
+        # -- the modern default, confirmed live against KAN -- but "Sub-task" (hyphenated) in
+        # classic/company-managed projects. Try the team-managed spelling first and retry once
+        # with the classic spelling only if acli specifically complains about the issue type
+        # (never retry on an unrelated failure).
+        type_candidates = [type_map.get(requested_type, "Task")]
+        if requested_type == "sub-task":
+            type_candidates.append("Sub-task")
+
+        r = None
+        for type_name in type_candidates:
+            args = [
+                "jira", "workitem", "create",
+                "--project", project,
+                "--type", type_name,
+                "--summary", fields["title"],
+                "--description", fields.get("description") or "",
+                "--json",
+            ]
+            if fields.get("labels"):
+                args += ["--label", ",".join(fields["labels"])]
+            if fields.get("parent"):
+                args += ["--parent", fields["parent"]]
+            if fields.get("assignee"):
+                args += ["--assignee", fields["assignee"]]
+            r = _run(args)
+            if not _failed(r) or "valid issue type" not in _error_text(r).lower():
+                break
+
         if _failed(r):
             if self._auth_error(r):
                 raise NotSignedIn("acli is not signed in (run `acli jira auth login`)")
